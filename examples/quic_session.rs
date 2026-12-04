@@ -89,7 +89,7 @@ fn server_endpoint() -> (quinn::Endpoint, SocketAddr) {
     tls.alpn_protocols = vec![ALPN.to_vec()];
 
     let config = quinn::ServerConfig::with_crypto(Arc::new(
-        jetstream_quic::tls::quic_server_config(tls).unwrap(),
+        quinn::crypto::rustls::QuicServerConfig::try_from(tls).unwrap(),
     ));
     let endpoint =
         quinn::Endpoint::server(config, "127.0.0.1:0".parse().unwrap())
@@ -115,7 +115,7 @@ fn client_endpoint() -> quinn::Endpoint {
     let mut endpoint =
         quinn::Endpoint::client("127.0.0.1:0".parse().unwrap()).unwrap();
     endpoint.set_default_client_config(quinn::ClientConfig::new(Arc::new(
-        jetstream_quic::tls::quic_client_config(tls).unwrap(),
+        quinn::crypto::rustls::QuicClientConfig::try_from(tls).unwrap(),
     )));
     endpoint
 }

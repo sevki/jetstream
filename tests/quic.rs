@@ -139,38 +139,20 @@ async fn echo() {
     }
 }
 
-/// CNSA 2.0 end to end over QUIC: ML-KEM-1024 key establishment, an
-/// ML-DSA-87 certificate chain on both sides, AES-256-GCM traffic keys.
+/// CNSA 2.0 end to end over QUIC: ML-KEM-1024 key establishment, the
+/// ML-DSA-87 test PKI in `certs/pqc` on both sides, AES-256-GCM traffic keys.
 #[tokio::test]
 async fn echo_cnsa2_ml_dsa() {
-    use rcgen::{
-        BasicConstraints, CertificateParams, CertifiedIssuer, IsCa, KeyPair,
-        PKCS_ML_DSA_87,
-    };
-    use rustls::pki_types::PrivatePkcs8KeyDer;
-
-    let mut ca_params = CertificateParams::new(vec![]).unwrap();
-    ca_params.is_ca = IsCa::Ca(BasicConstraints::Unconstrained);
-    let ca = CertifiedIssuer::self_signed(
-        ca_params,
-        KeyPair::generate_for(&PKCS_ML_DSA_87).unwrap(),
-    )
-    .unwrap();
-    let issue = |name: &str| {
-        let key = KeyPair::generate_for(&PKCS_ML_DSA_87).unwrap();
-        let cert = CertificateParams::new(vec![name.to_string()])
-            .unwrap()
-            .signed_by(&key, &ca)
-            .unwrap();
-        (
-            cert.der().clone(),
-            PrivateKeyDer::from(PrivatePkcs8KeyDer::from(key.serialize_der())),
-        )
-    };
-    let (server_cert, server_key) = issue("localhost");
-    let (client_cert, client_key) = issue("client");
+    let pqc =
+        |file: &str| format!("{}/certs/pqc/{file}", env!("CARGO_MANIFEST_DIR"));
+    let server_cert = load_certs(&pqc("server.pem")).pop().unwrap();
+    let server_key = load_key(&pqc("server.key"));
+    let client_cert = load_certs(&pqc("client.pem")).pop().unwrap();
+    let client_key = load_key(&pqc("client.key"));
     let mut roots = rustls::RootCertStore::empty();
-    roots.add(ca.der().clone()).unwrap();
+    roots
+        .add(load_certs(&pqc("ca.pem")).pop().unwrap())
+        .unwrap();
     let roots = Arc::new(roots);
 
     let profile = CryptoProfile::Cnsa2;
@@ -207,7 +189,7 @@ async fn echo_cnsa2_ml_dsa() {
 
     let (send, recv) = connection.open_bi().await.unwrap();
     let transport: QuicTransport<EchoChannel> = (send, recv).into();
-    let mut chan = EchoChannel::new(1, Box::new(transport));
+    let chan = EchoChannel::new(1, Box::new(transport));
     chan.negotiate_version(u32::MAX).await.unwrap();
     assert_eq!(chan.ping().await.unwrap(), "pong");
 }

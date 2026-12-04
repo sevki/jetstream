@@ -87,7 +87,7 @@ impl Client {
         socket_address: SocketAddr,
     ) -> Result<Self, Box<dyn std::error::Error + Send + Sync>> {
         let client_config = ClientConfig::new(Arc::new(
-            crate::tls::quic_client_config(tls_config)?,
+            quinn::crypto::rustls::QuicClientConfig::try_from(tls_config)?,
         ));
 
         let mut endpoint = Endpoint::client(socket_address)?;

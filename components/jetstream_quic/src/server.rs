@@ -3,6 +3,8 @@ use std::sync::Arc;
 
 use h3_quinn::quinn::{self};
 
+use quinn::crypto::rustls::QuicServerConfig;
+
 use rustls::pki_types::{CertificateDer, PrivateKeyDer};
 
 use rustls::server::danger::ClientCertVerifier;
@@ -70,8 +72,10 @@ impl Server {
     /// Create a new server from a rustls config you built yourself.
     ///
     /// Use this to pick a [`CryptoProfile`] other than the default, e.g.
-    /// [`CryptoProfile::Cnsa2`]. The ALPN protocols are set from `router`
-    /// and 0-RTT is enabled, overriding those fields of `tls_config`.
+    /// [`CryptoProfile::Cnsa2`]. The ALPN protocols are set from `router`,
+    /// 0-RTT is enabled, and `ignore_client_order` is set so the server's
+    /// cipher suite order wins (AES-256-GCM first in every profile),
+    /// overriding those fields of `tls_config`.
     ///
     /// # Arguments
     /// * `tls_config` - TLS 1.3 server config, e.g. from [`CryptoProfile::server_config_builder`]
@@ -84,10 +88,11 @@ impl Server {
     ) -> Self {
         tls_config.max_early_data_size = u32::MAX;
         tls_config.alpn_protocols = router.alpns();
+        tls_config.ignore_client_order = true;
 
         let server_config = quinn::ServerConfig::with_crypto(Arc::new(
-            crate::tls::quic_server_config(tls_config)
-                .expect("TLS config must support TLS 1.3"),
+            QuicServerConfig::try_from(tls_config)
+                .expect("TLS config must support QUIC"),
         ));
         let endpoint = quinn::Endpoint::server(server_config, addr)
             .expect("Failed to create endpoint");

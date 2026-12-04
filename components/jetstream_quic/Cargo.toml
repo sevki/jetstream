@@ -15,10 +15,11 @@ quinn = { version = "0.11", default-features = false, features = [
   "runtime-tokio",
   "rustls",
 ] }
-rustls = { version = "0.23.46", default-features = false, features = [
+# 0.23.47+ checks QUIC handshake message alignment; 0.23.48 always puts
+# X25519MLKEM768 first, so the old `prefer-post-quantum` feature is gone.
+rustls = { version = "0.23.48", default-features = false, features = [
   "aws_lc_rs",
   "logging",
-  "prefer-post-quantum",
   "std",
 ] }
 webpki = { package = "rustls-webpki", version = "0.103.15", default-features = false, features = [

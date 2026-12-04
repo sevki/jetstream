@@ -14,7 +14,7 @@
 //! |--------------------------------------|------------------------------------------------------|----------------------------------|------------------------------|
 //! | [`CryptoProfile::HybridPreferred`]   | X25519MLKEM768, SecP256r1MLKEM768, ML-KEM-1024, then X25519, P-384 | AES-256-GCM, AES-128-GCM, ChaCha20 | all aws-lc-rs algorithms     |
 //! | [`CryptoProfile::PostQuantumOnly`]   | X25519MLKEM768, SecP256r1MLKEM768, ML-KEM-1024       | AES-256-GCM, AES-128-GCM, ChaCha20 | all aws-lc-rs algorithms     |
-//! | [`CryptoProfile::Cnsa2`]             | ML-KEM-1024                                          | AES-256-GCM-SHA384               | ML-DSA-87, ECDSA P-384/SHA-384 |
+//! | [`CryptoProfile::Cnsa2`]             | ML-KEM-1024                                          | AES-256-GCM-SHA384 (AES-128-GCM only for QUIC Initial packets; see below) | ML-DSA-87, ECDSA P-384/SHA-384 |
 //!
 //! [`CryptoProfile::HybridPreferred`] is the default and is what
 //! [`Server::new_with_addr`](crate::Server::new_with_addr),
@@ -59,26 +59,33 @@
 //!
 //! QUIC protects Initial packets with `TLS_AES_128_GCM_SHA256` keys derived
 //! from the public connection ID (RFC 9001 §5.2). Those keys are not secret
-//! and are not negotiated, so the suite is always used for Initial packets,
-//! even under [`CryptoProfile::Cnsa2`], where it is never offered for
-//! traffic protection.
+//! and are not negotiated. rustls 0.23.48 and later refuse a QUIC config that
+//! does not offer the suite, so [`CryptoProfile::Cnsa2`] lists it after
+//! AES-256-GCM.
+//!
+//! [`Server::new_with_tls_config`](crate::Server::new_with_tls_config) sets
+//! `ignore_client_order`, so the server's order wins and AES-256-GCM is
+//! chosen whenever the peer offers it, which every mainstream TLS stack
+//! does. A peer that offers *only* AES-128-GCM can still negotiate it with a
+//! `Cnsa2` server. If you build a quinn config yourself, set
+//! `ignore_client_order` too.
 
-use std::sync::Arc;
-
-use quinn::crypto::rustls::{
-    NoInitialCipherSuite, QuicClientConfig, QuicServerConfig,
+use std::sync::{
+    atomic::{AtomicU64, Ordering},
+    Arc,
 };
+
 use rustls::{
     client::WantsClientCert,
     crypto::{
         aws_lc_rs::{self, cipher_suite, kx_group},
-        CryptoProvider, SupportedKxGroup, WebPkiSupportedAlgorithms,
+        ActiveKeyExchange, CompletedKeyExchange, CryptoProvider, SharedSecret,
+        SupportedKxGroup, WebPkiSupportedAlgorithms,
     },
-    quic::Suite,
     server::{ClientCertVerifierBuilder, WantsServerCert},
     version::TLS13,
-    ClientConfig, ConfigBuilder, NamedGroup, RootCertStore, ServerConfig,
-    SignatureScheme, SupportedCipherSuite, WantsVerifier,
+    ClientConfig, ConfigBuilder, NamedGroup, ProtocolVersion, RootCertStore,
+    ServerConfig, SignatureScheme, SupportedCipherSuite, WantsVerifier,
 };
 
 /// Which algorithms a jetstream TLS 1.3 handshake may negotiate.
@@ -102,21 +109,28 @@ pub enum CryptoProfile {
     Cnsa2,
 }
 
+static OBSERVED_X25519MLKEM768: Observed = Observed(kx_group::X25519MLKEM768);
+static OBSERVED_SECP256R1MLKEM768: Observed =
+    Observed(kx_group::SECP256R1MLKEM768);
+static OBSERVED_MLKEM1024: Observed = Observed(kx_group::MLKEM1024);
+static OBSERVED_X25519: Observed = Observed(kx_group::X25519);
+static OBSERVED_SECP384R1: Observed = Observed(kx_group::SECP384R1);
+
 static HYBRID_PREFERRED_KX: &[&dyn SupportedKxGroup] = &[
-    kx_group::X25519MLKEM768,
-    kx_group::SECP256R1MLKEM768,
-    kx_group::MLKEM1024,
-    kx_group::X25519,
-    kx_group::SECP384R1,
+    &OBSERVED_X25519MLKEM768,
+    &OBSERVED_SECP256R1MLKEM768,
+    &OBSERVED_MLKEM1024,
+    &OBSERVED_X25519,
+    &OBSERVED_SECP384R1,
 ];
 
 static POST_QUANTUM_ONLY_KX: &[&dyn SupportedKxGroup] = &[
-    kx_group::X25519MLKEM768,
-    kx_group::SECP256R1MLKEM768,
-    kx_group::MLKEM1024,
+    &OBSERVED_X25519MLKEM768,
+    &OBSERVED_SECP256R1MLKEM768,
+    &OBSERVED_MLKEM1024,
 ];
 
-static CNSA2_KX: &[&dyn SupportedKxGroup] = &[kx_group::MLKEM1024];
+static CNSA2_KX: &[&dyn SupportedKxGroup] = &[&OBSERVED_MLKEM1024];
 
 static TLS13_SUITES: &[SupportedCipherSuite] = &[
     cipher_suite::TLS13_AES_256_GCM_SHA384,
@@ -124,8 +138,13 @@ static TLS13_SUITES: &[SupportedCipherSuite] = &[
     cipher_suite::TLS13_CHACHA20_POLY1305_SHA256,
 ];
 
-static CNSA2_SUITES: &[SupportedCipherSuite] =
-    &[cipher_suite::TLS13_AES_256_GCM_SHA384];
+// AES-128-GCM is listed only because QUIC Initial packets require it, and
+// rustls (0.23.48+) refuses QUIC configs that do not offer it. See "QUIC
+// Initial packets" in the module docs.
+static CNSA2_SUITES: &[SupportedCipherSuite] = &[
+    cipher_suite::TLS13_AES_256_GCM_SHA384,
+    cipher_suite::TLS13_AES_128_GCM_SHA256,
+];
 
 static CNSA2_SIGNATURE_ALGORITHMS: WebPkiSupportedAlgorithms =
     WebPkiSupportedAlgorithms {
@@ -238,34 +257,123 @@ pub fn is_post_quantum(group: NamedGroup) -> bool {
     )
 }
 
-/// The suite QUIC uses for Initial packet protection (RFC 9001 §5.2).
-fn initial_suite() -> Suite {
-    cipher_suite::TLS13_AES_128_GCM_SHA256
-        .tls13()
-        .and_then(|suite| suite.quic_suite())
-        .expect("aws-lc-rs supports TLS_AES_128_GCM_SHA256 for QUIC")
+/// How many TLS key exchanges completed in this process, by kind.
+///
+/// Counts every handshake made with a [`CryptoProfile`] config, on either
+/// side. Use it to find peers that still connect without ML-KEM (advisory
+/// action 6: detect residual weak cryptography in live traffic).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[non_exhaustive]
+pub struct KxStats {
+    /// Key exchanges that used ML-KEM, alone or in a hybrid.
+    pub post_quantum: u64,
+    /// Key exchanges that used only a classical group (X25519, P-384).
+    pub classical: u64,
 }
 
-/// Wrap a rustls server config for QUIC.
-///
-/// Unlike `QuicServerConfig::try_from`, this does not require the config to
-/// offer `TLS_AES_128_GCM_SHA256`, so it accepts [`CryptoProfile::Cnsa2`]
-/// configs.
-pub fn quic_server_config(
-    config: ServerConfig,
-) -> Result<QuicServerConfig, NoInitialCipherSuite> {
-    QuicServerConfig::with_initial(Arc::new(config), initial_suite())
+static POST_QUANTUM_KX: AtomicU64 = AtomicU64::new(0);
+static CLASSICAL_KX: AtomicU64 = AtomicU64::new(0);
+
+/// Key exchange counts since the process started. See [`KxStats`].
+pub fn kx_stats() -> KxStats {
+    KxStats {
+        post_quantum: POST_QUANTUM_KX.load(Ordering::Relaxed),
+        classical: CLASSICAL_KX.load(Ordering::Relaxed),
+    }
 }
 
-/// Wrap a rustls client config for QUIC.
+/// Record a completed key exchange.
 ///
-/// Unlike `QuicClientConfig::try_from`, this does not require the config to
-/// offer `TLS_AES_128_GCM_SHA256`, so it accepts [`CryptoProfile::Cnsa2`]
-/// configs.
-pub fn quic_client_config(
-    config: ClientConfig,
-) -> Result<QuicClientConfig, NoInitialCipherSuite> {
-    QuicClientConfig::with_initial(Arc::new(config), initial_suite())
+/// Post-quantum groups are logged at `debug`; classical ones at `warn`, on
+/// the `jetstream_quic::tls::classical_kx` target, so they can be routed or
+/// filtered on their own.
+fn record_kx(group: NamedGroup) {
+    if is_post_quantum(group) {
+        POST_QUANTUM_KX.fetch_add(1, Ordering::Relaxed);
+        tracing::debug!(?group, "post-quantum TLS key exchange");
+    } else {
+        CLASSICAL_KX.fetch_add(1, Ordering::Relaxed);
+        tracing::warn!(
+            target: "jetstream_quic::tls::classical_kx",
+            ?group,
+            "TLS key exchange without ML-KEM: peer is not post-quantum"
+        );
+    }
+}
+
+/// A key exchange group that reports the group used once the exchange
+/// completes. quinn does not expose the negotiated group, so this is where
+/// it becomes visible.
+#[derive(Debug)]
+struct Observed(&'static dyn SupportedKxGroup);
+
+impl SupportedKxGroup for Observed {
+    fn start(&self) -> Result<Box<dyn ActiveKeyExchange>, rustls::Error> {
+        Ok(Box::new(ObservedActive(self.0.start()?)))
+    }
+
+    // The TLS 1.3 server path: called only for the group it selected.
+    fn start_and_complete(
+        &self,
+        peer_pub_key: &[u8],
+    ) -> Result<CompletedKeyExchange, rustls::Error> {
+        let completed = self.0.start_and_complete(peer_pub_key)?;
+        record_kx(self.0.name());
+        Ok(completed)
+    }
+
+    fn name(&self) -> NamedGroup {
+        self.0.name()
+    }
+
+    fn fips(&self) -> bool {
+        self.0.fips()
+    }
+
+    fn usable_for_version(&self, version: ProtocolVersion) -> bool {
+        self.0.usable_for_version(version)
+    }
+}
+
+/// The client path: a client may start several key shares but completes
+/// only the one the server picked.
+struct ObservedActive(Box<dyn ActiveKeyExchange>);
+
+impl ActiveKeyExchange for ObservedActive {
+    fn complete(
+        self: Box<Self>,
+        peer_pub_key: &[u8],
+    ) -> Result<SharedSecret, rustls::Error> {
+        let group = self.0.group();
+        let secret = self.0.complete(peer_pub_key)?;
+        record_kx(group);
+        Ok(secret)
+    }
+
+    fn hybrid_component(&self) -> Option<(NamedGroup, &[u8])> {
+        self.0.hybrid_component()
+    }
+
+    // The server picked the classical half of a hybrid key share.
+    fn complete_hybrid_component(
+        self: Box<Self>,
+        peer_pub_key: &[u8],
+    ) -> Result<SharedSecret, rustls::Error> {
+        let group = self.0.hybrid_component().map(|(group, _)| group);
+        let secret = self.0.complete_hybrid_component(peer_pub_key)?;
+        if let Some(group) = group {
+            record_kx(group);
+        }
+        Ok(secret)
+    }
+
+    fn pub_key(&self) -> &[u8] {
+        self.0.pub_key()
+    }
+
+    fn group(&self) -> NamedGroup {
+        self.0.group()
+    }
 }
 
 #[cfg(test)]
@@ -400,6 +508,39 @@ mod tests {
     }
 
     #[test]
+    fn classical_fallback_is_counted() {
+        let pki = pki(&rcgen::PKCS_ECDSA_P384_SHA384);
+        let before = kx_stats();
+
+        // Both sides use profile configs: one PQ exchange on each side.
+        handshake(CryptoProfile::default(), CryptoProfile::default(), &pki)
+            .unwrap();
+        let after_pq = kx_stats();
+        assert!(after_pq.post_quantum >= before.post_quantum + 2);
+
+        // A classical-only server: the default client records a classical
+        // exchange, via the X25519 half of its hybrid key share.
+        let classical_server =
+            ServerConfig::builder_with_provider(classical_provider(vec![
+                kx_group::X25519,
+            ]))
+            .with_protocol_versions(&[&TLS13])
+            .unwrap()
+            .with_no_client_auth()
+            .with_single_cert(vec![pki.leaf.clone()], pki.key.clone_key())
+            .unwrap();
+        let client_config = CryptoProfile::default()
+            .client_config_with_roots(pki.roots.clone())
+            .with_no_client_auth();
+        let client = connect(classical_server, client_config).unwrap();
+        assert_eq!(
+            client.negotiated_key_exchange_group().unwrap().name(),
+            NamedGroup::X25519
+        );
+        assert!(kx_stats().classical > after_pq.classical);
+    }
+
+    #[test]
     fn hybrid_preferred_does_not_offer_weak_curves() {
         let groups: Vec<_> = CryptoProfile::HybridPreferred
             .kx_groups()
@@ -479,18 +620,45 @@ mod tests {
     }
 
     #[test]
-    fn quic_wrappers_accept_cnsa2() {
+    fn cnsa2_configs_work_with_quinn() {
         let pki = pki(&rcgen::PKCS_ML_DSA_87);
         let server = CryptoProfile::Cnsa2
             .server_config_no_client_auth()
             .with_single_cert(vec![pki.leaf.clone()], pki.key.clone_key())
             .unwrap();
-        assert!(QuicServerConfig::try_from(server.clone()).is_err());
-        quic_server_config(server).unwrap();
+        quinn::crypto::rustls::QuicServerConfig::try_from(server).unwrap();
 
         let client = CryptoProfile::Cnsa2
             .client_config_with_roots(pki.roots.clone())
             .with_no_client_auth();
-        quic_client_config(client).unwrap();
+        quinn::crypto::rustls::QuicClientConfig::try_from(client).unwrap();
+    }
+
+    #[test]
+    fn cnsa2_server_order_picks_aes_256_over_client_preference() {
+        let pki = pki(&rcgen::PKCS_ML_DSA_87);
+        let mut server_config = CryptoProfile::Cnsa2
+            .server_config_no_client_auth()
+            .with_single_cert(vec![pki.leaf.clone()], pki.key.clone_key())
+            .unwrap();
+        server_config.ignore_client_order = true;
+        // A client that prefers AES-128-GCM, as browsers do.
+        let client_config =
+            ClientConfig::builder_with_provider(Arc::new(CryptoProvider {
+                cipher_suites: vec![
+                    cipher_suite::TLS13_AES_128_GCM_SHA256,
+                    cipher_suite::TLS13_AES_256_GCM_SHA384,
+                ],
+                ..CryptoProfile::Cnsa2.provider()
+            }))
+            .with_protocol_versions(&[&TLS13])
+            .unwrap()
+            .with_root_certificates(pki.roots.clone())
+            .with_no_client_auth();
+        let client = connect(server_config, client_config).unwrap();
+        assert_eq!(
+            client.negotiated_cipher_suite().unwrap().suite(),
+            rustls::CipherSuite::TLS13_AES_256_GCM_SHA384
+        );
     }
 }
