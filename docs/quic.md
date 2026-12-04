@@ -6,6 +6,7 @@
 
 - **ALPN-based Routing**: Route connections to different handlers based on ALPN protocol negotiation
 - **TLS 1.3**: Built-in secure transport with rustls
+- **Post-quantum key exchange**: X25519MLKEM768 by default, plus a CNSA 2.0 profile (see [Post-Quantum Cryptography](pqc.md))
 - **0-RTT**: Support for zero round-trip connection resumption
 - **mTLS Support**: Mutual TLS authentication for client certificate verification
 - **Peer Identity**: Extract client certificate information (CN, fingerprint, SANs) in request handlers

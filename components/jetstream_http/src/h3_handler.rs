@@ -384,7 +384,6 @@ async fn handle_session(
 mod tests {
     use super::*;
     use base64::Engine;
-    use rustls::server::WebPkiClientVerifier;
     use rustls::RootCertStore;
 
     /// Generate a self-signed certificate DER for testing.
@@ -442,16 +441,14 @@ mod tests {
         (ca_der, client_der, client_b64)
     }
 
-    /// Build a WebPkiClientVerifier that trusts the given CA DER.
+    /// Build a client cert verifier that trusts the given CA DER.
     fn verifier_for_ca(ca_der: &[u8]) -> Arc<dyn ClientCertVerifier> {
-        // Ensure the ring crypto provider is installed (idempotent).
-        let _ = rustls::crypto::ring::default_provider().install_default();
-
         let mut root_store = RootCertStore::empty();
         root_store
             .add(CertificateDer::from(ca_der.to_vec()))
             .unwrap();
-        WebPkiClientVerifier::builder(Arc::new(root_store))
+        jetstream_quic::tls::CryptoProfile::default()
+            .client_cert_verifier(Arc::new(root_store))
             .allow_unauthenticated()
             .build()
             .unwrap()

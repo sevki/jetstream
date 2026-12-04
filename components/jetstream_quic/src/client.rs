@@ -14,6 +14,8 @@ use rustls::{
 };
 use tokio_util::codec::{FramedRead, FramedWrite};
 
+use crate::tls::CryptoProfile;
+
 /// QUIC Client for establishing connections to jetstream servers
 pub struct Client {
     endpoint: Endpoint,
@@ -21,6 +23,9 @@ pub struct Client {
 
 impl Client {
     /// Create a client without client authentication (server cert verification only)
+    ///
+    /// Uses [`CryptoProfile::HybridPreferred`]: post-quantum hybrid key
+    /// exchange with a classical fallback.
     ///
     /// # Arguments
     /// * `ca_cert` - CA certificate to verify the server
@@ -33,22 +38,17 @@ impl Client {
         let mut root_store = RootCertStore::empty();
         root_store.add(ca_cert)?;
 
-        let mut tls_config = rustls::ClientConfig::builder()
-            .with_root_certificates(root_store)
+        let mut tls_config = CryptoProfile::default()
+            .client_config_with_roots(root_store)
             .with_no_client_auth();
         tls_config.alpn_protocols = alpn_protocols;
 
-        let client_config = ClientConfig::new(Arc::new(
-            quinn::crypto::rustls::QuicClientConfig::try_from(tls_config)?,
-        ));
-
-        let mut endpoint = Endpoint::client(socket_address)?;
-        endpoint.set_default_client_config(client_config);
-
-        Ok(Self { endpoint })
+        Self::new_with_tls_config(tls_config, socket_address)
     }
 
     /// Create a client with mTLS (client certificate authentication)
+    ///
+    /// Uses [`CryptoProfile::HybridPreferred`].
     ///
     /// # Arguments
     /// * `ca_cert` - CA certificate to verify the server
@@ -65,13 +65,29 @@ impl Client {
         let mut root_store = RootCertStore::empty();
         root_store.add(ca_cert)?;
 
-        let mut tls_config = rustls::ClientConfig::builder()
-            .with_root_certificates(root_store)
+        let mut tls_config = CryptoProfile::default()
+            .client_config_with_roots(root_store)
             .with_client_auth_cert(vec![client_cert], client_key)?;
         tls_config.alpn_protocols = alpn_protocols;
 
+        Self::new_with_tls_config(tls_config, socket_address)
+    }
+
+    /// Create a client from a rustls config you built yourself.
+    ///
+    /// Use this to pick a [`CryptoProfile`] other than the default, e.g.
+    /// [`CryptoProfile::Cnsa2`]. Set `tls_config.alpn_protocols` before
+    /// calling.
+    ///
+    /// # Arguments
+    /// * `tls_config` - TLS 1.3 client config, e.g. from [`CryptoProfile::client_config_builder`]
+    /// * `socket_address` - Local address to bind to
+    pub fn new_with_tls_config(
+        tls_config: rustls::ClientConfig,
+        socket_address: SocketAddr,
+    ) -> Result<Self, Box<dyn std::error::Error + Send + Sync>> {
         let client_config = ClientConfig::new(Arc::new(
-            quinn::crypto::rustls::QuicClientConfig::try_from(tls_config)?,
+            crate::tls::quic_client_config(tls_config)?,
         ));
 
         let mut endpoint = Endpoint::client(socket_address)?;

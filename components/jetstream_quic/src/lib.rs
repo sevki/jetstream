@@ -12,10 +12,11 @@ mod quic_handler;
 mod router;
 mod server;
 mod session;
+pub mod tls;
 
 pub use client::{Client, QuicTransport};
 pub use jetstream_over_quic::QuicRouterHandler;
 pub use quic_handler::QuicHandler;
 pub use router::Router as QuicRouter;
-pub use session::{peer_from_connection, QuicServiceLane, QuicSession};
 pub use server::Server;
+pub use session::{peer_from_connection, QuicServiceLane, QuicSession};

@@ -15,6 +15,7 @@
 //! cargo run --example quic_session --features quic
 //! ```
 
+use jetstream_quic::tls::CryptoProfile;
 use std::{net::SocketAddr, path::Path, sync::Arc, time::Duration};
 
 use jetstream::prelude::*;
@@ -75,19 +76,20 @@ fn load_key(path: &str) -> PrivateKeyDer<'static> {
 fn server_endpoint() -> (quinn::Endpoint, SocketAddr) {
     let mut roots = rustls::RootCertStore::empty();
     roots.add(load_certs(CA_CERT_PEM).pop().unwrap()).unwrap();
-    let verifier =
-        rustls::server::WebPkiClientVerifier::builder(Arc::new(roots))
-            .build()
-            .unwrap();
+    let verifier = CryptoProfile::default()
+        .client_cert_verifier(Arc::new(roots))
+        .build()
+        .unwrap();
 
-    let mut tls = rustls::ServerConfig::builder()
+    let mut tls = CryptoProfile::default()
+        .server_config_builder()
         .with_client_cert_verifier(verifier)
         .with_single_cert(load_certs(SERVER_CERT_PEM), load_key(SERVER_KEY_PEM))
         .unwrap();
     tls.alpn_protocols = vec![ALPN.to_vec()];
 
     let config = quinn::ServerConfig::with_crypto(Arc::new(
-        quinn::crypto::rustls::QuicServerConfig::try_from(tls).unwrap(),
+        jetstream_quic::tls::quic_server_config(tls).unwrap(),
     ));
     let endpoint =
         quinn::Endpoint::server(config, "127.0.0.1:0".parse().unwrap())
@@ -100,7 +102,8 @@ fn server_endpoint() -> (quinn::Endpoint, SocketAddr) {
 fn client_endpoint() -> quinn::Endpoint {
     let mut roots = rustls::RootCertStore::empty();
     roots.add(load_certs(CA_CERT_PEM).pop().unwrap()).unwrap();
-    let mut tls = rustls::ClientConfig::builder()
+    let mut tls = CryptoProfile::default()
+        .client_config_builder()
         .with_root_certificates(roots)
         .with_client_auth_cert(
             load_certs(CLIENT_CERT_PEM),
@@ -112,17 +115,13 @@ fn client_endpoint() -> quinn::Endpoint {
     let mut endpoint =
         quinn::Endpoint::client("127.0.0.1:0".parse().unwrap()).unwrap();
     endpoint.set_default_client_config(quinn::ClientConfig::new(Arc::new(
-        quinn::crypto::rustls::QuicClientConfig::try_from(tls).unwrap(),
+        jetstream_quic::tls::quic_client_config(tls).unwrap(),
     )));
     endpoint
 }
 
 #[tokio::main]
 async fn main() {
-    rustls::crypto::ring::default_provider()
-        .install_default()
-        .ok();
-
     let (server_endpoint, addr) = server_endpoint();
     let client_endpoint = client_endpoint();
 

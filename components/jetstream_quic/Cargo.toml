@@ -15,7 +15,16 @@ quinn = { version = "0.11", default-features = false, features = [
   "runtime-tokio",
   "rustls",
 ] }
-rustls = { version = "0.23", default-features = false, features = ["logging"] }
+rustls = { version = "0.23.46", default-features = false, features = [
+  "aws_lc_rs",
+  "logging",
+  "prefer-post-quantum",
+  "std",
+] }
+webpki = { package = "rustls-webpki", version = "0.103.15", default-features = false, features = [
+  "aws-lc-rs",
+  "std",
+] }
 tokio = { version = "1.48", features = ["full"] }
 tracing = "0.1.37"
 h3 = { version = "0.0.8", features = ["tracing"] }
@@ -28,4 +37,8 @@ tokio-util.workspace = true
 futures = "0.3.32"
 
 [dev-dependencies]
+rcgen = { version = "0.14.10", default-features = false, features = [
+  "aws_lc_rs",
+  "pem",
+] }
 rustls-pemfile = "2.2.0"
