@@ -36,10 +36,10 @@
             const path_to_root = "";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "searchindex-3bbe0dc8.js";
+            window.path_to_searchindex_js = "searchindex-fbb6e2d4.js";
         </script>
         <!-- Start loading toc.js asap -->
-        <script src="toc-e40b37b8.js"></script>
+        <script src="toc-207241bc.js"></script>
     </head>
     <body>
     <div id="mdbook-help-container">
@@ -194,7 +194,8 @@
 </ul>
 <h2 id="example"><a class="header" href="#example">Example</a></h2>
 <p>Here’s a complete example serving HTTP/2 and HTTP/3:</p>
-<pre class="playground"><code class="language-rust">use std::fs;
+<pre class="playground"><code class="language-rust">use jetstream_quic::tls::CryptoProfile;
+use std::fs;
 use std::net::SocketAddr;
 use std::path::Path;
 use std::sync::Arc;
@@ -312,11 +313,11 @@ async fn run_http3_server(
     let server = if let Some(ca) = ca_cert {
         let mut root_store = rustls::RootCertStore::empty();
         root_store.add(ca).expect("Failed to add CA cert");
-        let client_verifier =
-            rustls::server::WebPkiClientVerifier::builder(Arc::new(root_store))
-                .allow_unauthenticated()
-                .build()
-                .expect("Failed to build client verifier");
+        let client_verifier = CryptoProfile::default()
+            .client_cert_verifier(Arc::new(root_store))
+            .allow_unauthenticated()
+            .build()
+            .expect("Failed to build client verifier");
 
         let h3_service = Arc::new(H3Service::new_with_cert_verifier(
             router,
@@ -352,11 +353,6 @@ async fn main() -&gt; std::result::Result&lt;(), Box&lt;dyn std::error::Error&gt
     // Initialize tracing
     tracing_subscriber::fmt::init();
 
-    // Install the ring crypto provider for rustls
-    rustls::crypto::ring::default_provider()
-        .install_default()
-        .ok();
-
     // Check for --mtls flag
     let mtls_enabled = std::env::args().any(|arg| arg == "--mtls");
 
@@ -374,7 +370,8 @@ async fn main() -&gt; std::result::Result&lt;(), Box&lt;dyn std::error::Error&gt
         .layer(AltSvcLayer::new(4433));
 
     // Setup TLS config for HTTP/2
-    let mut tls_config = rustls::ServerConfig::builder()
+    let mut tls_config = CryptoProfile::default()
+        .server_config_builder()
         .with_no_client_auth()
         .with_single_cert(server_certs.clone(), server_key.clone_key())?;
     tls_config.alpn_protocols = vec![b"h2".to_vec(), b"http/1.1".to_vec()];
@@ -579,7 +576,7 @@ tower = "0.5"
                                 <span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M41.4 233.4c-12.5 12.5-12.5 32.8 0 45.3l160 160c12.5 12.5 32.8 12.5 45.3 0s12.5-32.8 0-45.3L109.3 256 246.6 118.6c12.5-12.5 12.5-32.8 0-45.3s-32.8-12.5-45.3 0l-160 160z"/></svg></span>
                             </a>
 
-                            <a rel="next prefetch" href="typescript.html" class="mobile-nav-chapters next" title="Next chapter" aria-label="Next chapter" aria-keyshortcuts="Right">
+                            <a rel="next prefetch" href="pqc.html" class="mobile-nav-chapters next" title="Next chapter" aria-label="Next chapter" aria-keyshortcuts="Right">
                                 <span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M278.6 233.4c12.5 12.5 12.5 32.8 0 45.3l-160 160c-12.5 12.5-32.8 12.5-45.3 0s-12.5-32.8 0-45.3L210.7 256 73.4 118.6c-12.5-12.5-12.5-32.8 0-45.3s32.8-12.5 45.3 0l160 160z"/></svg></span>
                             </a>
 
@@ -593,7 +590,7 @@ tower = "0.5"
                         <span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M41.4 233.4c-12.5 12.5-12.5 32.8 0 45.3l160 160c12.5 12.5 32.8 12.5 45.3 0s12.5-32.8 0-45.3L109.3 256 246.6 118.6c12.5-12.5 12.5-32.8 0-45.3s-32.8-12.5-45.3 0l-160 160z"/></svg></span>
                     </a>
 
-                    <a rel="next prefetch" href="typescript.html" class="nav-chapters next" title="Next chapter" aria-label="Next chapter" aria-keyshortcuts="Right">
+                    <a rel="next prefetch" href="pqc.html" class="nav-chapters next" title="Next chapter" aria-label="Next chapter" aria-keyshortcuts="Right">
                         <span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M278.6 233.4c12.5 12.5 12.5 32.8 0 45.3l-160 160c-12.5 12.5-32.8 12.5-45.3 0s-12.5-32.8 0-45.3L210.7 256 73.4 118.6c-12.5-12.5-12.5-32.8 0-45.3s32.8-12.5 45.3 0l160 160z"/></svg></span>
                     </a>
             </nav>

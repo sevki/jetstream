@@ -36,10 +36,10 @@
             const path_to_root = "";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "searchindex-3bbe0dc8.js";
+            window.path_to_searchindex_js = "searchindex-fbb6e2d4.js";
         </script>
         <!-- Start loading toc.js asap -->
-        <script src="toc-e40b37b8.js"></script>
+        <script src="toc-207241bc.js"></script>
     </head>
     <body>
     <div id="mdbook-help-container">
@@ -181,6 +181,7 @@
 <ul>
 <li><strong>ALPN-based Routing</strong>: Route connections to different handlers based on ALPN protocol negotiation</li>
 <li><strong>TLS 1.3</strong>: Built-in secure transport with rustls</li>
+<li><strong>Post-quantum key exchange</strong>: X25519MLKEM768 by default, plus a CNSA 2.0 profile (see <a href="pqc.html">Post-Quantum Cryptography</a>)</li>
 <li><strong>0-RTT</strong>: Support for zero round-trip connection resumption</li>
 <li><strong>mTLS Support</strong>: Mutual TLS authentication for client certificate verification</li>
 <li><strong>Peer Identity</strong>: Extract client certificate information (CN, fingerprint, SANs) in request handlers</li>
@@ -196,7 +197,8 @@
 <p>For HTTP/3 support, see <a href="http.html">jetstream_http</a>.</p>
 <h2 id="example"><a class="header" href="#example">Example</a></h2>
 <p>Here’s a complete echo service example:</p>
-<pre class="playground"><code class="language-rust">use std::{net::SocketAddr, path::Path, sync::Arc};
+<pre class="playground"><code class="language-rust">use jetstream_quic::tls::CryptoProfile;
+use std::{net::SocketAddr, path::Path, sync::Arc};
 
 use echo_protocol::EchoChannel;
 use jetstream::prelude::*;
@@ -257,11 +259,11 @@ async fn server(
 
     let mut root_store = rustls::RootCertStore::empty();
     root_store.add(ca_cert).expect("Failed to add CA cert");
-    let client_verifier =
-        rustls::server::WebPkiClientVerifier::builder(Arc::new(root_store))
-            .allow_unauthenticated()
-            .build()
-            .expect("Failed to build client verifier");
+    let client_verifier = CryptoProfile::default()
+        .client_cert_verifier(Arc::new(root_store))
+        .allow_unauthenticated()
+        .build()
+        .expect("Failed to build client verifier");
 
     // Register the EchoService via the per-stream RPC router
     let echo_service = echo_protocol::EchoService { inner: EchoImpl {} };
@@ -326,11 +328,6 @@ async fn client(
 
 #[tokio::main]
 async fn main() {
-    // Install the ring crypto provider for rustls
-    rustls::crypto::ring::default_provider()
-        .install_default()
-        .ok();
-
     let addr: SocketAddr = "127.0.0.1:4433".parse().unwrap();
     tokio::select! {
       _ = server(addr) =&gt; {},
