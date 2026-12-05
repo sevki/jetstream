@@ -1461,7 +1461,7 @@
             </div>
             <div class="column has-background-success-light p-0"
                  role="cell">
-                <pre class="has-background-success-light py-0 px-2">        jetstream_quic::tls::quic_server_config(tls).unwrap(),</pre>
+                <pre class="has-background-success-light py-0 px-2">        quinn::crypto::rustls::QuicServerConfig::try_from(tls).unwrap(),</pre>
             </div>
         </div><div class="columns p-0 m-0" role="row">
             <div
@@ -1957,7 +1957,7 @@
             </div>
             <div class="column has-background-success-light p-0"
                  role="cell">
-                <pre class="has-background-success-light py-0 px-2">        jetstream_quic::tls::quic_client_config(tls).unwrap(),</pre>
+                <pre class="has-background-success-light py-0 px-2">        quinn::crypto::rustls::QuicClientConfig::try_from(tls).unwrap(),</pre>
             </div>
         </div><div class="columns p-0 m-0" role="row">
             <div
@@ -9612,7 +9612,7 @@
         <footer class="footer">
             
                 <div class="content has-text-centered">
-                    <p class="heading">Date: 2026-12-04 23:47</p>
+                    <p class="heading">Date: 2026-12-05 00:04</p>
                 </div>
             
         </footer>

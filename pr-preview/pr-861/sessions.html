@@ -36,7 +36,7 @@
             const path_to_root = "";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "searchindex-25cce3fe.js";
+            window.path_to_searchindex_js = "searchindex-fb340b3e.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="toc-207241bc.js"></script>
@@ -469,7 +469,7 @@ fn server_endpoint() -&gt; (quinn::Endpoint, SocketAddr) {
     tls.alpn_protocols = vec![ALPN.to_vec()];
 
     let config = quinn::ServerConfig::with_crypto(Arc::new(
-        jetstream_quic::tls::quic_server_config(tls).unwrap(),
+        quinn::crypto::rustls::QuicServerConfig::try_from(tls).unwrap(),
     ));
     let endpoint =
         quinn::Endpoint::server(config, "127.0.0.1:0".parse().unwrap())
@@ -495,7 +495,7 @@ fn client_endpoint() -&gt; quinn::Endpoint {
     let mut endpoint =
         quinn::Endpoint::client("127.0.0.1:0".parse().unwrap()).unwrap();
     endpoint.set_default_client_config(quinn::ClientConfig::new(Arc::new(
-        jetstream_quic::tls::quic_client_config(tls).unwrap(),
+        quinn::crypto::rustls::QuicClientConfig::try_from(tls).unwrap(),
     )));
     endpoint
 }

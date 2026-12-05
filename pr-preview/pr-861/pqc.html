@@ -36,7 +36,7 @@
             const path_to_root = "";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "searchindex-25cce3fe.js";
+            window.path_to_searchindex_js = "searchindex-fb340b3e.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="toc-207241bc.js"></script>
@@ -193,7 +193,7 @@ happens to be installed.</p>
 <tbody>
 <tr><td><code>HybridPreferred</code> (default)</td><td>X25519MLKEM768, SecP256r1MLKEM768, ML-KEM-1024, then X25519, P-384</td><td>AES-256-GCM, AES-128-GCM, ChaCha20-Poly1305</td><td>everything aws-lc-rs verifies, ML-DSA included</td></tr>
 <tr><td><code>PostQuantumOnly</code></td><td>X25519MLKEM768, SecP256r1MLKEM768, ML-KEM-1024</td><td>same</td><td>same</td></tr>
-<tr><td><code>Cnsa2</code></td><td>ML-KEM-1024</td><td>AES-256-GCM-SHA384</td><td>ML-DSA-87; ECDSA P-384/SHA-384 while roots move over</td></tr>
+<tr><td><code>Cnsa2</code></td><td>ML-KEM-1024</td><td>AES-256-GCM-SHA384 (AES-128-GCM listed only for QUIC Initial packets)</td><td>ML-DSA-87; ECDSA P-384/SHA-384 while roots move over</td></tr>
 </tbody>
 </table>
 </div>
@@ -222,12 +222,13 @@ let mut tls = profile
     .with_client_auth_cert(client_chain, client_key)?;
 tls.alpn_protocols = vec![b"jetstream".to_vec()];
 let client = Client::new_with_tls_config(tls, "[::]:0".parse()?)?;</code></pre>
-<p>If you build quinn configs directly, wrap them with
-<code>jetstream_quic::tls::quic_server_config</code> / <code>quic_client_config</code>.
-<code>QuicServerConfig::try_from</code> rejects <code>Cnsa2</code> configs because they do not
-offer <code>TLS_AES_128_GCM_SHA256</code>. QUIC still uses that suite for Initial
-packets, but those keys come from the public connection ID, so they are not
-negotiated and not secret.</p>
+<p>QUIC protects its Initial packets with <code>TLS_AES_128_GCM_SHA256</code>, using keys
+derived from the public connection ID. rustls 0.23.48 refuses QUIC configs
+that don’t offer that suite, so <code>Cnsa2</code> lists it after AES-256-GCM.
+<code>Server::new_with_tls_config</code> sets <code>ignore_client_order</code>, so the server picks
+AES-256-GCM whenever the peer offers it. A peer that offers <em>only</em>
+AES-128-GCM can still negotiate it with a <code>Cnsa2</code> server. If you build quinn
+configs yourself, set <code>ignore_client_order</code> as well.</p>
 <p>ML-DSA private keys (PKCS#8) load through the same <code>PrivateKeyDer</code> path as
 ECDSA keys. The <code>tls</code> module tests issue an ML-DSA-87 chain with <code>rcgen</code> and
 complete a <code>Cnsa2</code> handshake with it.</p>
@@ -243,23 +244,31 @@ complete a <code>Cnsa2</code> handshake with it.</p>
 <tr><td><code>examples/http.rs</code> HTTP/2 over TCP</td><td>Browser fallback</td><td>TLS 1.3, <code>HybridPreferred</code></td><td>✅ PQ key exchange</td></tr>
 <tr><td><code>jetstream_rpc::context</code> (<code>x509</code> feature)</td><td>Peer identity</td><td>SHA-256 certificate fingerprint</td><td>OK: hashes are not broken by Shor’s algorithm. CNSA 2.0 asks for SHA-384+</td></tr>
 <tr><td>WebTransport <code>serverCertificateHashes</code></td><td>Browser cert pinning</td><td>SHA-256 (required by the WebTransport spec)</td><td>Fixed by the spec</td></tr>
-<tr><td><code>certs/generate_certs.sh</code></td><td>Test PKI</td><td>P-384 CA (was RSA-2048), P-384 leaves, SHA-384 signatures</td><td>⚠️ CNSA 1.0. ML-DSA-87 needs OpenSSL ≥ 3.5</td></tr>
+<tr><td><code>certs/generate_certs.sh</code></td><td>Test PKI (browser-facing)</td><td>P-384 CA (was RSA-2048), P-384 leaves, SHA-384 signatures</td><td>⚠️ CNSA 1.0: browsers can’t use ML-DSA certificates yet</td></tr>
+<tr><td><code>certs/pqc/</code> (<code>cargo run --example gen_pqc_certs</code>)</td><td>Test PKI for <code>Cnsa2</code></td><td>ML-DSA-87 CA, server and client, valid until 2036</td><td>✅ CNSA 2.0</td></tr>
 <tr><td><code>jetstream_iroh</code></td><td>Peer-to-peer transport</td><td>iroh’s own QUIC/TLS stack, Ed25519 node identities</td><td>❌ Not under JetStream’s control; follow upstream iroh</td></tr>
 <tr><td>TypeScript / React clients</td><td>Browser WebTransport</td><td>Whatever the browser negotiates (X25519MLKEM768 in current Chrome, Firefox, Safari)</td><td>⚠️ Browser dependent</td></tr>
 </tbody>
 </table>
 </div>
+<h2 id="detecting-classical-key-exchange"><a class="header" href="#detecting-classical-key-exchange">Detecting classical key exchange</a></h2>
+<p>quinn does not expose the negotiated key exchange group, so the profiles wrap
+each group and report it when the handshake completes (advisory action 6):</p>
+<ul>
+<li><code>jetstream_quic::tls::kx_stats()</code> returns counts of post-quantum and
+classical key exchanges since the process started.</li>
+<li>Each classical exchange logs a <code>warn</code> event on the
+<code>jetstream_quic::tls::classical_kx</code> tracing target, naming the group.
+Post-quantum exchanges log at <code>debug</code>.</li>
+</ul>
 <h2 id="not-done-yet"><a class="header" href="#not-done-yet">Not done yet</a></h2>
 <ul>
-<li><strong>ML-DSA test certificates.</strong> <code>generate_certs.sh</code> makes P-384 certificates
-because CI’s OpenSSL predates ML-DSA support (3.5). Add an ML-DSA-87 chain
-once CI has OpenSSL 3.5, or generate it with <code>rcgen</code>.</li>
 <li><strong>SecP384r1MLKEM1024.</strong> The hybrid group in the CNSA 2.0 TLS profile draft
-is not in rustls 0.23 yet. <code>Cnsa2</code> uses pure ML-KEM-1024 until it is.</li>
-<li><strong>Logging the negotiated group.</strong> quinn does not expose the negotiated key
-exchange group. Detecting classical-only peers in live traffic (advisory
-action 6) needs that, either upstream in quinn or with a rustls key log
-hook.</li>
+is not in rustls 0.23.48 either. <code>Cnsa2</code> uses pure ML-KEM-1024 until it is.</li>
+<li><strong>QUIC handshake alignment checks.</strong> rustls 0.23.47 added
+<code>read_hs_in_space</code>, which checks that handshake messages line up with QUIC
+packet number spaces. quinn-proto 0.11.19 still calls the deprecated
+<code>read_hs</code>, so that check only takes effect once quinn adopts it.</li>
 <li><strong>iroh.</strong> Track iroh’s move to PQC key exchange.</li>
 </ul>
 
