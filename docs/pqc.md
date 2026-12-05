@@ -56,8 +56,11 @@ AES-256-GCM whenever the peer offers it. A peer that offers *only*
 AES-128-GCM can still negotiate it with a `Cnsa2` server. If you build quinn
 configs yourself, set `ignore_client_order` as well.
 
-ML-DSA private keys (PKCS#8) load through the same `PrivateKeyDer` path as
-ECDSA keys. The `tls` module tests issue an ML-DSA-87 chain with `rcgen` and
+`Cnsa2` applies the same rule to its own keys: loading anything but an
+ML-DSA-87 or ECDSA P-384 key (e.g. with `with_single_cert`) fails, so a
+`Cnsa2` endpoint never authenticates with P-256 even to a peer that would
+accept it. ML-DSA private keys (PKCS#8) load through the same
+`PrivateKeyDer` path as ECDSA keys. The `tls` module tests issue an ML-DSA-87 chain with `rcgen` and
 complete a `Cnsa2` handshake with it.
 
 ## Cryptography inventory
@@ -69,7 +72,7 @@ complete a `Cnsa2` handshake with it.
 | `examples/http.rs` HTTP/2 over TCP | Browser fallback | TLS 1.3, `HybridPreferred` | ✅ PQ key exchange |
 | `jetstream_rpc::context` (`x509` feature) | Peer identity | SHA-256 certificate fingerprint | OK: hashes are not broken by Shor's algorithm. CNSA 2.0 asks for SHA-384+ |
 | WebTransport `serverCertificateHashes` | Browser cert pinning | SHA-256 (required by the WebTransport spec) | Fixed by the spec |
-| `certs/generate_certs.sh` | Test PKI (browser-facing) | P-384 CA (was RSA-2048), P-384 leaves, SHA-384 signatures | ⚠️ CNSA 1.0: browsers can't use ML-DSA certificates yet |
+| `certs/generate_certs.sh` | Test PKI | P-384 CA (was RSA-2048), P-384 leaves, SHA-384 signatures; committed with 10-year validity, regenerated for 14 days for WebTransport in CI | ⚠️ CNSA 1.0: browsers can't use ML-DSA certificates yet |
 | `certs/pqc/` (`cargo run --example gen_pqc_certs`) | Test PKI for `Cnsa2` | ML-DSA-87 CA, server and client, valid until 2036 | ✅ CNSA 2.0 |
 | `jetstream_iroh` | Peer-to-peer transport | iroh's own QUIC/TLS stack, Ed25519 node identities | ❌ Not under JetStream's control; follow upstream iroh |
 | TypeScript / React clients | Browser WebTransport | Whatever the browser negotiates (X25519MLKEM768 in current Chrome, Firefox, Safari) | ⚠️ Browser dependent |

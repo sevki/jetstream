@@ -79,10 +79,12 @@ use rustls::{
     client::WantsClientCert,
     crypto::{
         aws_lc_rs::{self, cipher_suite, kx_group},
-        ActiveKeyExchange, CompletedKeyExchange, CryptoProvider, SharedSecret,
-        SupportedKxGroup, WebPkiSupportedAlgorithms,
+        ActiveKeyExchange, CompletedKeyExchange, CryptoProvider, KeyProvider,
+        SharedSecret, SupportedKxGroup, WebPkiSupportedAlgorithms,
     },
+    pki_types::{PrivateKeyDer, SubjectPublicKeyInfoDer},
     server::{ClientCertVerifierBuilder, WantsServerCert},
+    sign::{Signer, SigningKey},
     version::TLS13,
     ClientConfig, ConfigBuilder, NamedGroup, ProtocolVersion, RootCertStore,
     ServerConfig, SignatureScheme, SupportedCipherSuite, WantsVerifier,
@@ -161,6 +163,67 @@ static CNSA2_SIGNATURE_ALGORITHMS: WebPkiSupportedAlgorithms =
         ],
     };
 
+/// The signature schemes CNSA 2.0 allows, for signing and verifying.
+static CNSA2_SCHEMES: &[SignatureScheme] = &[
+    SignatureScheme::ML_DSA_87,
+    SignatureScheme::ECDSA_NISTP384_SHA384,
+];
+
+/// Loads only keys that can sign with a [`CNSA2_SCHEMES`] scheme, and
+/// never signs with any other, so a `Cnsa2` endpoint cannot authenticate
+/// with e.g. P-256 even to a peer that would accept it.
+#[derive(Debug)]
+struct Cnsa2KeyProvider;
+
+static CNSA2_KEY_PROVIDER: Cnsa2KeyProvider = Cnsa2KeyProvider;
+
+impl KeyProvider for Cnsa2KeyProvider {
+    fn load_private_key(
+        &self,
+        key_der: PrivateKeyDer<'static>,
+    ) -> Result<Arc<dyn SigningKey>, rustls::Error> {
+        let key = aws_lc_rs::default_provider()
+            .key_provider
+            .load_private_key(key_der)?;
+        if key.choose_scheme(CNSA2_SCHEMES).is_none() {
+            return Err(rustls::Error::General(
+                "CNSA 2.0 allows only ML-DSA-87 or ECDSA P-384 signing keys"
+                    .into(),
+            ));
+        }
+        Ok(Arc::new(Cnsa2SigningKey(key)))
+    }
+
+    fn fips(&self) -> bool {
+        aws_lc_rs::default_provider().key_provider.fips()
+    }
+}
+
+#[derive(Debug)]
+struct Cnsa2SigningKey(Arc<dyn SigningKey>);
+
+impl SigningKey for Cnsa2SigningKey {
+    fn choose_scheme(
+        &self,
+        offered: &[SignatureScheme],
+    ) -> Option<Box<dyn Signer>> {
+        let allowed: Vec<_> = offered
+            .iter()
+            .copied()
+            .filter(|scheme| CNSA2_SCHEMES.contains(scheme))
+            .collect();
+        self.0.choose_scheme(&allowed)
+    }
+
+    fn public_key(&self) -> Option<SubjectPublicKeyInfoDer<'_>> {
+        self.0.public_key()
+    }
+
+    fn algorithm(&self) -> rustls::SignatureAlgorithm {
+        self.0.algorithm()
+    }
+}
+
 impl CryptoProfile {
     /// The key exchange groups this profile offers, most preferred first.
     pub fn kx_groups(self) -> &'static [&'static dyn SupportedKxGroup] {
@@ -183,6 +246,11 @@ impl CryptoProfile {
 
     /// A rustls [`CryptoProvider`], backed by aws-lc-rs, restricted to this
     /// profile's algorithms.
+    ///
+    /// For [`CryptoProfile::Cnsa2`] that covers signing as well as
+    /// verifying: loading a key other than ML-DSA-87 or ECDSA P-384 (e.g.
+    /// with `with_single_cert`) fails. A custom certificate resolver bypasses
+    /// the key provider, so it must enforce this itself.
     pub fn provider(self) -> CryptoProvider {
         let base = aws_lc_rs::default_provider();
         CryptoProvider {
@@ -191,6 +259,10 @@ impl CryptoProfile {
             signature_verification_algorithms: match self {
                 CryptoProfile::Cnsa2 => CNSA2_SIGNATURE_ALGORITHMS,
                 _ => base.signature_verification_algorithms,
+            },
+            key_provider: match self {
+                CryptoProfile::Cnsa2 => &CNSA2_KEY_PROVIDER,
+                _ => base.key_provider,
             },
             ..base
         }
@@ -579,6 +651,47 @@ mod tests {
             handshake(CryptoProfile::Cnsa2, CryptoProfile::Cnsa2, &pki)
                 .unwrap();
         assert_eq!(group, NamedGroup::MLKEM1024);
+    }
+
+    #[test]
+    fn cnsa2_refuses_to_sign_with_p256() {
+        let pki = pki(&rcgen::PKCS_ECDSA_P256_SHA256);
+        // Server: a P-256 certificate cannot be loaded, so a Cnsa2 server
+        // can never authenticate with P-256, even to a HybridPreferred
+        // client that would accept it.
+        assert!(CryptoProfile::Cnsa2
+            .server_config_no_client_auth()
+            .with_single_cert(vec![pki.leaf.clone()], pki.key.clone_key())
+            .is_err());
+        // Client certificates are held to the same rule.
+        assert!(CryptoProfile::Cnsa2
+            .client_config_with_roots(pki.roots.clone())
+            .with_client_auth_cert(vec![pki.leaf.clone()], pki.key.clone_key())
+            .is_err());
+        // The other profiles still accept P-256 keys.
+        let (_, _) = handshake(
+            CryptoProfile::HybridPreferred,
+            CryptoProfile::HybridPreferred,
+            &pki,
+        )
+        .unwrap();
+    }
+
+    #[test]
+    fn cnsa2_key_never_signs_outside_policy() {
+        let pki = pki(&rcgen::PKCS_ECDSA_P384_SHA384);
+        let key = CryptoProfile::Cnsa2
+            .provider()
+            .key_provider
+            .load_private_key(pki.key.clone_key())
+            .unwrap();
+        assert!(key
+            .choose_scheme(&[SignatureScheme::ECDSA_NISTP384_SHA384])
+            .is_some());
+        // P-384 with SHA-512 is a valid scheme for this key, but not CNSA.
+        assert!(key
+            .choose_scheme(&[SignatureScheme::ECDSA_NISTP521_SHA512])
+            .is_none());
     }
 
     #[test]
