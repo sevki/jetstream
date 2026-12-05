@@ -14,9 +14,9 @@ happens to be installed.
 
 | Profile | Key exchange | Cipher suites | Peer signatures |
 |---|---|---|---|
-| `HybridPreferred` (default) | X25519MLKEM768, SecP256r1MLKEM768, ML-KEM-1024, then X25519, P-384 | AES-256-GCM, AES-128-GCM, ChaCha20-Poly1305 | everything aws-lc-rs verifies, ML-DSA included |
-| `PostQuantumOnly` | X25519MLKEM768, SecP256r1MLKEM768, ML-KEM-1024 | same | same |
-| `Cnsa2` | ML-KEM-1024 | AES-256-GCM-SHA384, enforced on both sides (AES-128-GCM listed only for QUIC Initial packets) | ML-DSA-87; ECDSA P-384/SHA-384 while roots move over |
+| `HybridPreferred` (default) | X25519MLKEM768, SecP256r1MLKEM768, SecP384r1MLKEM1024, ML-KEM-1024, then X25519, P-384 | AES-256-GCM, AES-128-GCM, ChaCha20-Poly1305 | everything aws-lc-rs verifies, ML-DSA included |
+| `PostQuantumOnly` | X25519MLKEM768, SecP256r1MLKEM768, SecP384r1MLKEM1024, ML-KEM-1024 | same | same |
+| `Cnsa2` | ML-KEM-1024, SecP384r1MLKEM1024 | AES-256-GCM-SHA384, enforced on both sides (AES-128-GCM listed only for QUIC Initial packets) | ML-DSA-87; ECDSA P-384/SHA-384 while roots move over |
 
 `Server::new_with_addr`, `Server::new_with_mtls`, `Client::new` and
 `Client::new_with_mtls` use `HybridPreferred`, so two JetStream endpoints
@@ -86,6 +86,21 @@ complete a `Cnsa2` handshake with it.
 | `jetstream_iroh` | Peer-to-peer transport | iroh's own QUIC/TLS stack, Ed25519 node identities | ❌ Not under JetStream's control; follow upstream iroh |
 | TypeScript / React clients | Browser WebTransport | Whatever the browser negotiates (X25519MLKEM768 in current Chrome, Firefox, Safari) | ⚠️ Browser dependent |
 
+## SecP384r1MLKEM1024
+
+The P-384 + ML-KEM-1024 hybrid (codepoint 0x11ED, from
+draft-ietf-tls-ecdhe-mlkem) isn't in rustls 0.23.48, so
+`jetstream_quic::tls::SECP384R1MLKEM1024` composes it from rustls's own P-384
+and ML-KEM-1024 groups. The client share is the P-384 point (97 bytes)
+followed by the ML-KEM-1024 encapsulation key. The server share is the P-384
+point followed by the ciphertext. The shared secret is the ECDH secret
+followed by the ML-KEM secret.
+
+`Cnsa2` offers pure ML-KEM-1024 first, then the hybrid for peers that
+require one. Interop was checked by hand against OpenSSL 3.5.9 in both
+directions, including the HelloRetryRequest path. CI can't repeat that
+check because its OpenSSL is too old.
+
 ## Detecting classical key exchange
 
 quinn does not expose the negotiated key exchange group, so the profiles wrap
@@ -99,8 +114,7 @@ each group and report it when the handshake completes (advisory action 6):
 
 ## Not done yet
 
-- **SecP384r1MLKEM1024.** The hybrid group in the CNSA 2.0 TLS profile draft
-  is not in rustls 0.23.48 either. `Cnsa2` uses pure ML-KEM-1024 until it is.
+- **Drop our SecP384r1MLKEM1024** once rustls ships its own (see below).
 - **QUIC handshake alignment checks.** rustls 0.23.47 added
   `read_hs_in_space`, which checks that handshake messages line up with QUIC
   packet number spaces. quinn-proto 0.11.19 still calls the deprecated

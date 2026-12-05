@@ -12,9 +12,9 @@
 //!
 //! | Profile                              | Key exchange                                         | Cipher suites                    | Peer signatures              |
 //! |--------------------------------------|------------------------------------------------------|----------------------------------|------------------------------|
-//! | [`CryptoProfile::HybridPreferred`]   | X25519MLKEM768, SecP256r1MLKEM768, ML-KEM-1024, then X25519, P-384 | AES-256-GCM, AES-128-GCM, ChaCha20 | all aws-lc-rs algorithms     |
-//! | [`CryptoProfile::PostQuantumOnly`]   | X25519MLKEM768, SecP256r1MLKEM768, ML-KEM-1024       | AES-256-GCM, AES-128-GCM, ChaCha20 | all aws-lc-rs algorithms     |
-//! | [`CryptoProfile::Cnsa2`]             | ML-KEM-1024                                          | AES-256-GCM-SHA384, enforced (AES-128-GCM only for QUIC Initial packets; see below) | ML-DSA-87, ECDSA P-384/SHA-384 |
+//! | [`CryptoProfile::HybridPreferred`]   | X25519MLKEM768, SecP256r1MLKEM768, SecP384r1MLKEM1024, ML-KEM-1024, then X25519, P-384 | AES-256-GCM, AES-128-GCM, ChaCha20 | all aws-lc-rs algorithms     |
+//! | [`CryptoProfile::PostQuantumOnly`]   | X25519MLKEM768, SecP256r1MLKEM768, SecP384r1MLKEM1024, ML-KEM-1024 | AES-256-GCM, AES-128-GCM, ChaCha20 | all aws-lc-rs algorithms     |
+//! | [`CryptoProfile::Cnsa2`]             | ML-KEM-1024, SecP384r1MLKEM1024                      | AES-256-GCM-SHA384, enforced (AES-128-GCM only for QUIC Initial packets; see below) | ML-DSA-87, ECDSA P-384/SHA-384 |
 //!
 //! [`CryptoProfile::HybridPreferred`] is the default and is what
 //! [`Server::new_with_addr`](crate::Server::new_with_addr),
@@ -113,6 +113,12 @@ use rustls::{
     SupportedCipherSuite, WantsVerifier,
 };
 
+mod secp384r1mlkem1024;
+
+pub use secp384r1mlkem1024::{
+    SecP384r1MlKem1024, SECP384R1MLKEM1024, SECP384R1MLKEM1024_GROUP,
+};
+
 /// Which algorithms a jetstream TLS 1.3 handshake may negotiate.
 ///
 /// See the [module documentation](self) for the algorithms in each profile.
@@ -129,7 +135,8 @@ pub enum CryptoProfile {
     /// Only post-quantum or PQ/T hybrid key exchange. A peer that cannot do
     /// ML-KEM fails the handshake.
     PostQuantumOnly,
-    /// CNSA 2.0: ML-KEM-1024 key establishment, AES-256-GCM with SHA-384,
+    /// CNSA 2.0: ML-KEM-1024 (or the SecP384r1MLKEM1024 hybrid) key
+    /// establishment, AES-256-GCM with SHA-384,
     /// and ML-DSA-87 or ECDSA P-384 signatures.
     Cnsa2,
 }
@@ -137,6 +144,7 @@ pub enum CryptoProfile {
 static OBSERVED_X25519MLKEM768: Observed = Observed(kx_group::X25519MLKEM768);
 static OBSERVED_SECP256R1MLKEM768: Observed =
     Observed(kx_group::SECP256R1MLKEM768);
+static OBSERVED_SECP384R1MLKEM1024: Observed = Observed(SECP384R1MLKEM1024);
 static OBSERVED_MLKEM1024: Observed = Observed(kx_group::MLKEM1024);
 static OBSERVED_X25519: Observed = Observed(kx_group::X25519);
 static OBSERVED_SECP384R1: Observed = Observed(kx_group::SECP384R1);
@@ -144,6 +152,7 @@ static OBSERVED_SECP384R1: Observed = Observed(kx_group::SECP384R1);
 static HYBRID_PREFERRED_KX: &[&dyn SupportedKxGroup] = &[
     &OBSERVED_X25519MLKEM768,
     &OBSERVED_SECP256R1MLKEM768,
+    &OBSERVED_SECP384R1MLKEM1024,
     &OBSERVED_MLKEM1024,
     &OBSERVED_X25519,
     &OBSERVED_SECP384R1,
@@ -152,10 +161,15 @@ static HYBRID_PREFERRED_KX: &[&dyn SupportedKxGroup] = &[
 static POST_QUANTUM_ONLY_KX: &[&dyn SupportedKxGroup] = &[
     &OBSERVED_X25519MLKEM768,
     &OBSERVED_SECP256R1MLKEM768,
+    &OBSERVED_SECP384R1MLKEM1024,
     &OBSERVED_MLKEM1024,
 ];
 
-static CNSA2_KX: &[&dyn SupportedKxGroup] = &[&OBSERVED_MLKEM1024];
+// Pure ML-KEM-1024 first, as CNSA 2.0 prefers; SecP384r1MLKEM1024 for peers
+// that require a hybrid. No classical-only group, so the hybrid's P-384
+// half is never sent as a separate key share.
+static CNSA2_KX: &[&dyn SupportedKxGroup] =
+    &[&OBSERVED_MLKEM1024, &OBSERVED_SECP384R1MLKEM1024];
 
 static TLS13_SUITES: &[SupportedCipherSuite] = &[
     cipher_suite::TLS13_AES_256_GCM_SHA384,
@@ -515,7 +529,7 @@ pub fn is_post_quantum(group: NamedGroup) -> bool {
             | NamedGroup::MLKEM512
             | NamedGroup::MLKEM768
             | NamedGroup::MLKEM1024
-    )
+    ) || group == SECP384R1MLKEM1024_GROUP
 }
 
 /// How many TLS key exchanges completed in this process, by kind.
@@ -891,15 +905,73 @@ mod tests {
     }
 
     #[test]
-    fn cnsa2_server_and_default_client_agree_on_ml_kem_1024() {
+    fn cnsa2_server_and_default_client_agree_on_a_cnsa2_group() {
         // The default client sends an X25519MLKEM768 key share but also lists
-        // ML-KEM-1024, so a CNSA 2.0 server gets it through a
-        // HelloRetryRequest.
+        // SecP384r1MLKEM1024 (ahead of ML-KEM-1024), so a CNSA 2.0 server
+        // gets it through a HelloRetryRequest.
         let pki = pki(&rcgen::PKCS_ML_DSA_87);
         let (group, _) =
             handshake(CryptoProfile::Cnsa2, CryptoProfile::default(), &pki)
                 .unwrap();
-        assert_eq!(group, NamedGroup::MLKEM1024);
+        assert_eq!(group, SECP384R1MLKEM1024_GROUP);
+    }
+
+    #[test]
+    fn cnsa2_negotiates_secp384r1mlkem1024_with_hybrid_only_peer() {
+        let pki = pki(&rcgen::PKCS_ML_DSA_87);
+        let client =
+            ClientConfig::builder_with_provider(Arc::new(CryptoProvider {
+                kx_groups: vec![SECP384R1MLKEM1024],
+                ..CryptoProfile::Cnsa2.provider()
+            }))
+            .with_protocol_versions(&[&TLS13])
+            .unwrap()
+            .with_root_certificates(pki.roots.clone())
+            .with_no_client_auth();
+        let server = CryptoProfile::Cnsa2
+            .server_config_no_client_auth()
+            .with_single_cert(vec![pki.leaf.clone()], pki.key.clone_key())
+            .unwrap();
+        let before = kx_stats();
+        let client = connect(server, client).unwrap();
+        assert_eq!(
+            client.negotiated_key_exchange_group().unwrap().name(),
+            SECP384R1MLKEM1024_GROUP
+        );
+        // Counted as post-quantum (the server side goes through Observed).
+        assert!(kx_stats().post_quantum > before.post_quantum);
+    }
+
+    #[test]
+    fn secp384r1mlkem1024_p384_half_saves_a_round_trip() {
+        // A client offering SecP384r1MLKEM1024 and plain P-384 sends the
+        // P-384 half as a second key share, so a P-384-only server can
+        // answer without a HelloRetryRequest.
+        let pki = pki(&rcgen::PKCS_ECDSA_P384_SHA384);
+        let client =
+            ClientConfig::builder_with_provider(classical_provider(vec![
+                SECP384R1MLKEM1024,
+                kx_group::SECP384R1,
+            ]))
+            .with_protocol_versions(&[&TLS13])
+            .unwrap()
+            .with_root_certificates(pki.roots.clone())
+            .with_no_client_auth();
+        let server =
+            ServerConfig::builder_with_provider(classical_provider(vec![
+                kx_group::SECP384R1,
+            ]))
+            .with_protocol_versions(&[&TLS13])
+            .unwrap()
+            .with_no_client_auth()
+            .with_single_cert(vec![pki.leaf.clone()], pki.key.clone_key())
+            .unwrap();
+        let client = connect(server, client).unwrap();
+        assert_eq!(
+            client.negotiated_key_exchange_group().unwrap().name(),
+            NamedGroup::secp384r1
+        );
+        assert_eq!(client.handshake_kind(), Some(rustls::HandshakeKind::Full));
     }
 
     #[test]
