@@ -427,6 +427,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "b281d307588d634de920874890732659e2e7672f72b5e10e81badc1a8a83621e"
 dependencies = [
  "aws-lc-sys",
+ "untrusted 0.7.1",
  "zeroize",
 ]
 
@@ -1176,6 +1177,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "ce6e4c961d6cd6c9a86db418387425e8bdeaf05b3c8bc1411e6dca4c252f1453"
 dependencies = [
  "hybrid-array",
+ "rand_core 0.10.0",
 ]
 
 [[package]]
@@ -1198,9 +1200,9 @@ dependencies = [
 
 [[package]]
 name = "curve25519-dalek"
-version = "5.0.0-rc.0"
+version = "5.1.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "4f359e08ca85e7bd759e1fd933ff2bccd81864c60a8fba0e259c7f822b0924bf"
+checksum = "94c1aa5a9b7626ed65ac0cf5ea9d4f1547af89017fbac20bd4de40022fff516f"
 dependencies = [
  "cfg-if",
  "cpufeatures 0.3.0",
@@ -1496,9 +1498,9 @@ dependencies = [
 
 [[package]]
 name = "ed25519-dalek"
-version = "3.0.0-rc.0"
+version = "3.0.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "b011170fe4f04665565b4110afef66774fe9ffff278f3eb5b81cc73d26e27d60"
+checksum = "6ebaa1a2bf1290ab3bfe5a7b771d050ebffab2711c19a81691c683a5144a25de"
 dependencies = [
  "curve25519-dalek",
  "ed25519",
@@ -1857,7 +1859,7 @@ dependencies = [
 
 [[package]]
 name = "fuzz"
-version = "16.3.1"
+version = "16.4.0"
 dependencies = [
  "futures",
  "jetstream",
@@ -2721,7 +2723,7 @@ checksum = "92ecc6618181def0457392ccd0ee51198e065e016d1d527a7ac1b6dc7c1f09d2"
 
 [[package]]
 name = "jetstream"
-version = "16.3.1"
+version = "16.4.0"
 dependencies = [
  "askama 0.15.6",
  "async-trait",
@@ -2766,7 +2768,7 @@ dependencies = [
 
 [[package]]
 name = "jetstream_9p"
-version = "16.3.1"
+version = "16.4.0"
 dependencies = [
  "jetstream_libc",
  "jetstream_macros",
@@ -2778,7 +2780,7 @@ dependencies = [
 
 [[package]]
 name = "jetstream_codegen"
-version = "16.3.1"
+version = "16.4.0"
 dependencies = [
  "argh",
  "cargo_metadata",
@@ -2793,7 +2795,7 @@ dependencies = [
 
 [[package]]
 name = "jetstream_error"
-version = "16.3.1"
+version = "16.4.0"
 dependencies = [
  "askama 0.16.0",
  "axum",
@@ -2816,7 +2818,7 @@ dependencies = [
 
 [[package]]
 name = "jetstream_http"
-version = "16.3.1"
+version = "16.4.0"
 dependencies = [
  "askama 0.16.0",
  "async-trait",
@@ -2850,7 +2852,7 @@ dependencies = [
 
 [[package]]
 name = "jetstream_interop"
-version = "16.3.1"
+version = "16.4.0"
 dependencies = [
  "jetstream_macros",
  "jetstream_wireformat",
@@ -2859,7 +2861,7 @@ dependencies = [
 
 [[package]]
 name = "jetstream_iroh"
-version = "16.3.1"
+version = "16.4.0"
 dependencies = [
  "async-trait",
  "futures",
@@ -2875,7 +2877,7 @@ dependencies = [
 
 [[package]]
 name = "jetstream_libc"
-version = "16.3.1"
+version = "16.4.0"
 dependencies = [
  "cfg_aliases",
  "libc",
@@ -2883,7 +2885,7 @@ dependencies = [
 
 [[package]]
 name = "jetstream_macros"
-version = "16.3.1"
+version = "16.4.0"
 dependencies = [
  "convert_case 0.12.0",
  "futures",
@@ -2904,7 +2906,7 @@ dependencies = [
 
 [[package]]
 name = "jetstream_quic"
-version = "16.3.1"
+version = "16.4.0"
 dependencies = [
  "askama 0.16.0",
  "async-trait",
@@ -2916,8 +2918,10 @@ dependencies = [
  "jetstream_rpc",
  "jetstream_wireformat",
  "quinn",
+ "rcgen",
  "rustls",
  "rustls-pemfile",
+ "rustls-webpki",
  "tokio",
  "tokio-util",
  "tracing",
@@ -2925,7 +2929,7 @@ dependencies = [
 
 [[package]]
 name = "jetstream_rpc"
-version = "16.3.1"
+version = "16.4.0"
 dependencies = [
  "anyhow",
  "async-trait",
@@ -2956,7 +2960,7 @@ dependencies = [
 
 [[package]]
 name = "jetstream_ufs"
-version = "16.3.1"
+version = "16.4.0"
 dependencies = [
  "argh",
  "jetstream_9p",
@@ -2970,7 +2974,7 @@ dependencies = [
 
 [[package]]
 name = "jetstream_wireformat"
-version = "16.3.1"
+version = "16.4.0"
 dependencies = [
  "bytes",
  "futures",
@@ -3189,12 +3193,6 @@ dependencies = [
 
 [[package]]
 name = "lru"
-version = "0.16.3"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "a1dc47f592c06f33f8e3aea9591776ec7c9f9e4124778ff8a3c3b87159f7e593"
-
-[[package]]
-name = "lru"
 version = "0.18.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "ef9ac18847474e638e3702b76c65d4eb93428471a74778ef0f1be711717f89b5"
@@ -3225,9 +3223,9 @@ checksum = "d3d25b0e0b648a86960ac23b7ad4abb9717601dec6f66c165f5b037f3f03065f"
 
 [[package]]
 name = "mainline"
-version = "6.2.0"
+version = "8.0.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "25fd96e1eb0cff23f7048801d1561336c2e3c9f2b468d0271f27ad3463f583bf"
+checksum = "43e632c9dd114af78fdccb1169f01b89ccc10590df11e55f07cc56c857537de6"
 dependencies = [
  "crc",
  "document-features",
@@ -3236,7 +3234,7 @@ dependencies = [
  "flume",
  "futures-lite",
  "getrandom 0.4.1",
- "lru 0.16.3",
+ "lru 0.18.5",
  "serde",
  "serde_bencode",
  "serde_bytes",
@@ -3262,7 +3260,7 @@ checksum = "47e1ffaa40ddd1f3ed91f717a33c8c0ee23fff369e3aa8772b9605cc1d22f4c3"
 
 [[package]]
 name = "mdbook-changelog"
-version = "16.3.1"
+version = "16.4.0"
 dependencies = [
  "anyhow",
  "mdbook-core",
@@ -3649,21 +3647,6 @@ dependencies = [
  "socket2 0.6.5",
  "tracing",
  "windows-sys 0.61.2",
-]
-
-[[package]]
-name = "ntimestamp"
-version = "1.0.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "c50f94c405726d3e0095e89e72f75ce7f6587b94a8bd8dc8054b73f65c0fd68c"
-dependencies = [
- "base32",
- "document-features",
- "getrandom 0.2.17",
- "httpdate",
- "js-sys",
- "once_cell",
- "serde",
 ]
 
 [[package]]
@@ -4080,9 +4063,9 @@ checksum = "3b3cff922bd51709b605d9ead9aa71031d81447142d828eb4a6eba76fe619f9b"
 
 [[package]]
 name = "pkarr"
-version = "5.0.3"
+version = "9.0.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "2f950360d31be432c0c9467fba5024a94f55128e7f32bc9d32db140369f24c77"
+checksum = "c5e60e8b1fb1417698295416b1b1b1bd457b425deab835d6871422012ab3a50b"
 dependencies = [
  "async-compat",
  "base32",
@@ -4094,20 +4077,20 @@ dependencies = [
  "futures-buffered",
  "futures-lite",
  "getrandom 0.4.1",
+ "httpdate",
+ "js-sys",
  "log",
- "lru 0.16.3",
+ "lru 0.19.1",
  "mainline",
- "ntimestamp",
  "reqwest",
  "self_cell",
  "serde",
  "sha1_smol",
- "simple-dns 0.9.3",
+ "simple-dns 0.12.0",
  "thiserror 2.0.21",
  "tokio",
  "tracing",
  "url",
- "wasm-bindgen-futures",
 ]
 
 [[package]]
@@ -4400,9 +4383,9 @@ dependencies = [
 
 [[package]]
 name = "quinn-proto"
-version = "0.11.18"
+version = "0.11.19"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "a9746dbde176634f4f2f1faf2404e30a31b2bc1e9cafb5329c95d8177a18c9fc"
+checksum = "0e750cca55fe4f0439a15d0bb529da9651e79993e8e72c61a899a36d462befbe"
 dependencies = [
  "aws-lc-rs",
  "bytes",
@@ -4561,6 +4544,7 @@ version = "0.14.10"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "8774e05a7d0de114588e6a28fe7e71694b82614ed569d86d8b389dfbc98b8ad8"
 dependencies = [
+ "aws-lc-rs",
  "pem 4.0.0",
  "ring",
  "rustls-pki-types",
@@ -4683,7 +4667,7 @@ dependencies = [
  "cfg-if",
  "getrandom 0.2.17",
  "libc",
- "untrusted",
+ "untrusted 0.9.0",
  "windows-sys 0.52.0",
 ]
 
@@ -4772,9 +4756,9 @@ dependencies = [
 
 [[package]]
 name = "rustls"
-version = "0.23.46"
+version = "0.23.48"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "48e13bd8c0e9365c43cfa5c9e8f9ad49d3c8444926c9aac819e0e4dc503c8fdf"
+checksum = "86c8de8f13bac4bb046743409c751e2343621c0293a805c143ede57c5c95c3f8"
 dependencies = [
  "aws-lc-rs",
  "log",
@@ -4887,7 +4871,7 @@ dependencies = [
  "aws-lc-rs",
  "ring",
  "rustls-pki-types",
- "untrusted",
+ "untrusted 0.9.0",
 ]
 
 [[package]]
@@ -5206,6 +5190,9 @@ name = "signature"
 version = "3.0.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "28d567dcbaf0049cb8ac2608a76cd95ff9e4412e1899d389ee400918ca7537f5"
+dependencies = [
+ "rand_core 0.10.0",
+]
 
 [[package]]
 name = "simd_cesu8"
@@ -5228,15 +5215,6 @@ name = "similar"
 version = "2.7.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "bbbb5d9659141646ae647b42fe094daf6c6192d1620870b449d9557f748b2daa"
-
-[[package]]
-name = "simple-dns"
-version = "0.9.3"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "dee851d0e5e7af3721faea1843e8015e820a234f81fda3dea9247e15bac9a86a"
-dependencies = [
- "bitflags",
-]
 
 [[package]]
 name = "simple-dns"
@@ -6237,6 +6215,12 @@ dependencies = [
 
 [[package]]
 name = "untrusted"
+version = "0.7.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "a156c684c91ea7d62626509bce3cb4e1d9ed5c4d978f7b4352658f96a4c26b4a"
+
+[[package]]
+name = "untrusted"
 version = "0.9.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "8ecb6da28b8a351d773b68d5825ac39017e680750f980f3a1a85cd8dd28a47c1"
@@ -7161,6 +7145,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "d43b0f71ce057da06bc0851b23ee24f3f86190b07203dd8f567d0b706a185202"
 dependencies = [
  "asn1-rs",
+ "aws-lc-rs",
  "data-encoding",
  "der-parser",
  "lazy_static",

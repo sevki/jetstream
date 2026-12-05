@@ -8,6 +8,7 @@
 
 mod session_common;
 
+use jetstream_quic::tls::CryptoProfile;
 use std::{net::SocketAddr, path::Path, sync::Arc, time::Duration};
 
 use futures::{SinkExt, StreamExt};
@@ -70,18 +71,15 @@ fn server_endpoint() -> (quinn::Endpoint, SocketAddr) {
 /// advertise DATAGRAM support leaves the other end's
 /// `max_datagram_size` empty.
 fn server_endpoint_with(datagrams: bool) -> (quinn::Endpoint, SocketAddr) {
-    rustls::crypto::ring::default_provider()
-        .install_default()
-        .ok();
-
     let mut roots = rustls::RootCertStore::empty();
     roots.add(load_certs(CA_CERT_PEM).pop().unwrap()).unwrap();
-    let client_verifier =
-        rustls::server::WebPkiClientVerifier::builder(Arc::new(roots))
-            .build()
-            .unwrap();
+    let client_verifier = CryptoProfile::default()
+        .client_cert_verifier(Arc::new(roots))
+        .build()
+        .unwrap();
 
-    let mut tls = rustls::ServerConfig::builder()
+    let mut tls = CryptoProfile::default()
+        .server_config_builder()
         .with_client_cert_verifier(client_verifier)
         .with_single_cert(load_certs(SERVER_CERT_PEM), load_key(SERVER_KEY_PEM))
         .unwrap();
@@ -104,13 +102,10 @@ fn server_endpoint_with(datagrams: bool) -> (quinn::Endpoint, SocketAddr) {
 
 /// A client endpoint that presents the test client certificate.
 fn client_endpoint() -> quinn::Endpoint {
-    rustls::crypto::ring::default_provider()
-        .install_default()
-        .ok();
-
     let mut roots = rustls::RootCertStore::empty();
     roots.add(load_certs(CA_CERT_PEM).pop().unwrap()).unwrap();
-    let mut tls = rustls::ClientConfig::builder()
+    let mut tls = CryptoProfile::default()
+        .client_config_builder()
         .with_root_certificates(roots)
         .with_client_auth_cert(
             load_certs(CLIENT_CERT_PEM),

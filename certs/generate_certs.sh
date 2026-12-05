@@ -5,6 +5,14 @@
 
 set -e
 
+# Validity in days. The defaults suit WebTransport, whose
+# serverCertificateHashes needs a server certificate valid for <= 14 days;
+# CI's examples job regenerates with them. The committed fixtures, which the
+# workspace tests load, are made with long validity so they do not expire:
+#   SERVER_DAYS=3650 CLIENT_DAYS=3650 ./generate_certs.sh
+SERVER_DAYS="${SERVER_DAYS:-14}"
+CLIENT_DAYS="${CLIENT_DAYS:-365}"
+
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 cd "$SCRIPT_DIR"
 
@@ -13,7 +21,10 @@ echo "=== Generating certificates for QUIC/mTLS testing ==="
 # --- 1. Generate CA ---
 echo ""
 echo "1. Generating CA certificate..."
+# P-384 root, per CNSA 1.0 / NSA PQC advisory (no RSA-2048 roots)
 openssl req -nodes -new -x509 \
+    -newkey ec -pkeyopt ec_paramgen_curve:secp384r1 \
+    -sha384 \
     -keyout ca.key \
     -out ca.pem \
     -days 3650 \
@@ -34,8 +45,8 @@ openssl x509 -req \
     -CAkey ca.key \
     -CAcreateserial \
     -out server.pem \
-    -days 14 \
-    -sha256 \
+    -days "$SERVER_DAYS" \
+    -sha384 \
     -extensions req_ext \
     -extfile config/server.cnf
 
@@ -64,8 +75,8 @@ openssl x509 -req \
     -CAkey ca.key \
     -CAcreateserial \
     -out client.pem \
-    -days 365 \
-    -sha256 \
+    -days "$CLIENT_DAYS" \
+    -sha384 \
     -extensions req_ext \
     -extfile config/client.cnf
 
@@ -92,8 +103,8 @@ openssl x509 -req \
     -CAkey ca.key \
     -CAcreateserial \
     -out client2.pem \
-    -days 365 \
-    -sha256 \
+    -days "$CLIENT_DAYS" \
+    -sha384 \
     -extensions req_ext \
     -extfile config/client2.cnf
 

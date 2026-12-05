@@ -1,6 +1,22 @@
 # Changelog
 
 
+## [16.4.0](https://github.com/sevki/jetstream/compare/v16.3.1...v16.4.0) (2026-12-05)
+
+
+### Features
+
+* **quic:** add SecP384r1MLKEM1024 hybrid key exchange ([473c50d](https://github.com/sevki/jetstream/commit/473c50d79b2b5abba649f9e455b11f02039326ad))
+* **quic:** enforce AES-256-GCM for Cnsa2 during the handshake ([3ebd0d4](https://github.com/sevki/jetstream/commit/3ebd0d46592ca90990b2a1ef531b5bd3b338ddc7))
+* **quic:** ML-DSA test PKI, classical key exchange detection, rustls 0.23.48 ([cef4646](https://github.com/sevki/jetstream/commit/cef46464146d42949173a97a58c70c8ab1365bb2))
+* **quic:** post-quantum TLS 1.3 crypto profiles ([8ff4f88](https://github.com/sevki/jetstream/commit/8ff4f88571622505eac92be8cfdb4d485c7f737d))
+* **quic:** post-quantum TLS 1.3 crypto profiles ([59cca74](https://github.com/sevki/jetstream/commit/59cca74a165062cefb05858fdf4b09272d3e720e))
+
+
+### Bug Fixes
+
+* **quic:** restrict Cnsa2 signing keys; keep test certs long-lived ([0835d66](https://github.com/sevki/jetstream/commit/0835d66cb456aeb0226c70fabec7a174309adaea))
+
 ## [16.3.1](https://github.com/sevki/jetstream/compare/v16.3.0...v16.3.1) (2026-09-08)
 
 

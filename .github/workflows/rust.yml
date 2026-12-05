@@ -93,6 +93,39 @@ jobs:
           fi
           cargo test --workspace ${EXCLUDE} --verbose --all-features
 
+  # Post-quantum TLS interop with an independent implementation: OpenSSL
+  # (3.5 or newer, from the nixpkgs revision pinned in flake.lock; the
+  # runners' own OpenSSL is 3.0 and has no ML-KEM). Covers the
+  # SecP384r1MLKEM1024 hybrid we compose ourselves, ML-KEM-1024,
+  # X25519MLKEM768 and ML-DSA-87 certificates, with jetstream as client and
+  # as server. See components/jetstream_quic/tests/openssl_interop.rs.
+  openssl-interop:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v3
+      - name: Install Nix
+        uses: cachix/install-nix-action@v31
+      - name: OpenSSL from the pinned nixpkgs
+        run: |
+          OPENSSL="$(nix build --inputs-from . nixpkgs#openssl.bin --no-link --print-out-paths)/bin/openssl"
+          "$OPENSSL" version
+          echo "JETSTREAM_OPENSSL=$OPENSSL" >> "$GITHUB_ENV"
+      - name: Setup Rust stable
+        uses: actions-rs/toolchain@v1
+        with:
+          toolchain: stable
+          override: true
+      - name: Run sccache-cache only on non-release runs
+        if: github.event_name != 'release' && github.event_name != 'workflow_dispatch'
+        uses: mozilla-actions/sccache-action@v0.0.9
+      - name: Set Rust caching env vars only on non-release runs
+        if: github.event_name != 'release' && github.event_name != 'workflow_dispatch'
+        run: |
+          echo "SCCACHE_GHA_ENABLED=true" >> $GITHUB_ENV
+          echo "RUSTC_WRAPPER=sccache" >> $GITHUB_ENV
+      - name: Interop tests
+        run: cargo test -p jetstream_quic --test openssl_interop -- --ignored
+
   # Examples on stable only
   examples:
     needs: jetstream

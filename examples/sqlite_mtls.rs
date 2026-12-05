@@ -15,6 +15,7 @@
 //! 4. Connects a client whose certificate is NOT revoked (succeeds)
 //! 5. Connects a client whose certificate IS revoked (rejected)
 
+use jetstream_quic::tls::CryptoProfile;
 use std::fmt;
 use std::net::SocketAddr;
 use std::path::Path;
@@ -30,7 +31,6 @@ use jetstream_quic::{
 use rusqlite::Connection as SqliteConnection;
 use rustls::pki_types::{CertificateDer, PrivateKeyDer, UnixTime};
 use rustls::server::danger::{ClientCertVerified, ClientCertVerifier};
-use rustls::server::WebPkiClientVerifier;
 use rustls::{
     DigitallySignedStruct, DistinguishedName, Error, RootCertStore,
     SignatureScheme,
@@ -72,7 +72,8 @@ impl SqliteRevocationVerifier {
         let mut root_store = RootCertStore::empty();
         root_store.add(ca_cert).expect("Failed to add CA cert");
 
-        let inner = WebPkiClientVerifier::builder(Arc::new(root_store))
+        let inner = CryptoProfile::default()
+            .client_cert_verifier(Arc::new(root_store))
             .build()
             .expect("Failed to build inner WebPki verifier");
 
@@ -353,10 +354,6 @@ async fn revoked_client(
 
 #[tokio::main]
 async fn main() {
-    rustls::crypto::ring::default_provider()
-        .install_default()
-        .ok();
-
     let addr: SocketAddr = "127.0.0.1:4437".parse().unwrap();
     tokio::select! {
         _ = server(addr) => {},

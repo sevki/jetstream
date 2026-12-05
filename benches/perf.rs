@@ -22,6 +22,7 @@ impl Echo for EchoImpl {
 mod quic_bench {
     use super::*;
     use echo_protocol::EchoChannel;
+    use jetstream_quic::tls::CryptoProfile;
     use jetstream_quic::{
         Client, QuicRouter, QuicRouterHandler, QuicTransport, Server,
     };
@@ -71,11 +72,11 @@ mod quic_bench {
 
         let mut root_store = rustls::RootCertStore::empty();
         root_store.add(ca_cert).expect("Failed to add CA cert");
-        let client_verifier =
-            rustls::server::WebPkiClientVerifier::builder(Arc::new(root_store))
-                .allow_unauthenticated()
-                .build()
-                .expect("Failed to build client verifier");
+        let client_verifier = CryptoProfile::default()
+            .client_cert_verifier(Arc::new(root_store))
+            .allow_unauthenticated()
+            .build()
+            .expect("Failed to build client verifier");
 
         let echo_service = echo_protocol::EchoService {
             inner: super::EchoImpl {},
@@ -141,12 +142,6 @@ mod quic_bench {
 }
 
 fn benchmarks(#[allow(unused)] c: &mut Criterion) {
-    // Install the ring crypto provider for rustls
-    #[cfg(feature = "quic")]
-    rustls::crypto::ring::default_provider()
-        .install_default()
-        .ok();
-
     #[cfg(any(feature = "quic", feature = "iroh"))]
     let mut group = c.benchmark_group("transport_comparison");
     #[cfg(any(feature = "quic", feature = "iroh"))]

@@ -1,6 +1,6 @@
 [package]
 name = "jetstream_quic"
-version = "16.3.1"
+version = "16.4.0"
 edition.workspace = true
 description.workspace = true
 license.workspace = true
@@ -15,17 +15,31 @@ quinn = { version = "0.11", default-features = false, features = [
   "runtime-tokio",
   "rustls",
 ] }
-rustls = { version = "0.23", default-features = false, features = ["logging"] }
+# 0.23.47+ checks QUIC handshake message alignment; 0.23.48 always puts
+# X25519MLKEM768 first, so the old `prefer-post-quantum` feature is gone.
+rustls = { version = "0.23.48", default-features = false, features = [
+  "aws_lc_rs",
+  "logging",
+  "std",
+] }
+webpki = { package = "rustls-webpki", version = "0.103.15", default-features = false, features = [
+  "aws-lc-rs",
+  "std",
+] }
 tokio = { version = "1.48", features = ["full"] }
 tracing = "0.1.37"
 h3 = { version = "0.0.8", features = ["tracing"] }
 bytes = "1.11.1"
 async-trait = "0.1.89"
 askama = "0.16.0"
-jetstream_rpc = { version = "16.3.1", path = "../jetstream_rpc", features = ["x509"] }
-jetstream_wireformat = { version = "16.3.1", path = "../jetstream_wireformat" }
+jetstream_rpc = { version = "16.4.0", path = "../jetstream_rpc", features = ["x509"] }
+jetstream_wireformat = { version = "16.4.0", path = "../jetstream_wireformat" }
 tokio-util.workspace = true
 futures = "0.3.32"
 
 [dev-dependencies]
+rcgen = { version = "0.14.10", default-features = false, features = [
+  "aws_lc_rs",
+  "pem",
+] }
 rustls-pemfile = "2.2.0"
