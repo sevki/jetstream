@@ -37,7 +37,7 @@
             const path_to_root = "";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "searchindex-fb340b3e.js";
+            window.path_to_searchindex_js = "searchindex-3b5bc35a.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="toc-207241bc.js"></script>
@@ -2084,7 +2084,7 @@ happens to be installed.</p>
 <tbody>
 <tr><td><code>HybridPreferred</code> (default)</td><td>X25519MLKEM768, SecP256r1MLKEM768, ML-KEM-1024, then X25519, P-384</td><td>AES-256-GCM, AES-128-GCM, ChaCha20-Poly1305</td><td>everything aws-lc-rs verifies, ML-DSA included</td></tr>
 <tr><td><code>PostQuantumOnly</code></td><td>X25519MLKEM768, SecP256r1MLKEM768, ML-KEM-1024</td><td>same</td><td>same</td></tr>
-<tr><td><code>Cnsa2</code></td><td>ML-KEM-1024</td><td>AES-256-GCM-SHA384 (AES-128-GCM listed only for QUIC Initial packets)</td><td>ML-DSA-87; ECDSA P-384/SHA-384 while roots move over</td></tr>
+<tr><td><code>Cnsa2</code></td><td>ML-KEM-1024</td><td>AES-256-GCM-SHA384, enforced on both sides (AES-128-GCM listed only for QUIC Initial packets)</td><td>ML-DSA-87; ECDSA P-384/SHA-384 while roots move over</td></tr>
 </tbody>
 </table>
 </div>
@@ -2115,13 +2115,25 @@ tls.alpn_protocols = vec![b"jetstream".to_vec()];
 let client = Client::new_with_tls_config(tls, "[::]:0".parse()?)?;</code></pre>
 <p>QUIC protects its Initial packets with <code>TLS_AES_128_GCM_SHA256</code>, using keys
 derived from the public connection ID. rustls 0.23.48 refuses QUIC configs
-that don’t offer that suite, so <code>Cnsa2</code> lists it after AES-256-GCM.
-<code>Server::new_with_tls_config</code> sets <code>ignore_client_order</code>, so the server picks
-AES-256-GCM whenever the peer offers it. A peer that offers <em>only</em>
-AES-128-GCM can still negotiate it with a <code>Cnsa2</code> server. If you build quinn
-configs yourself, set <code>ignore_client_order</code> as well.</p>
-<p>ML-DSA private keys (PKCS#8) load through the same <code>PrivateKeyDer</code> path as
-ECDSA keys. The <code>tls</code> module tests issue an ML-DSA-87 chain with <code>rcgen</code> and
+that don’t offer that suite, so <code>Cnsa2</code> lists it after AES-256-GCM, and then
+enforces AES-256-GCM during the handshake. quinn doesn’t expose the
+negotiated suite, so the check can’t run after the handshake.</p>
+<ul>
+<li><strong>Server:</strong> <code>tls::harden_server_config</code> makes the server’s order win and
+refuses any ClientHello that doesn’t offer <code>TLS_AES_256_GCM_SHA384</code>.
+<code>Server::new_with_tls_config</code> calls it; call it yourself if you build quinn
+configs directly.</li>
+<li><strong>Client:</strong> the verifier from <code>CryptoProfile::client_config_with_roots</code>
+checks the transcript hash the server signs in CertificateVerify. Only
+<code>TLS_AES_256_GCM_SHA384</code> uses SHA-384 (48 bytes), so any other length
+aborts the handshake.</li>
+</ul>
+<p>Refusals log a <code>warn</code> on the <code>jetstream_quic::tls::cnsa2</code> target.</p>
+<p><code>Cnsa2</code> applies the same rule to its own keys: loading anything but an
+ML-DSA-87 or ECDSA P-384 key (e.g. with <code>with_single_cert</code>) fails, so a
+<code>Cnsa2</code> endpoint never authenticates with P-256 even to a peer that would
+accept it. ML-DSA private keys (PKCS#8) load through the same
+<code>PrivateKeyDer</code> path as ECDSA keys. The <code>tls</code> module tests issue an ML-DSA-87 chain with <code>rcgen</code> and
 complete a <code>Cnsa2</code> handshake with it.</p>
 <h2 id="cryptography-inventory"><a class="header" href="#cryptography-inventory">Cryptography inventory</a></h2>
 <div class="table-wrapper">
@@ -2135,7 +2147,7 @@ complete a <code>Cnsa2</code> handshake with it.</p>
 <tr><td><code>examples/http.rs</code> HTTP/2 over TCP</td><td>Browser fallback</td><td>TLS 1.3, <code>HybridPreferred</code></td><td>✅ PQ key exchange</td></tr>
 <tr><td><code>jetstream_rpc::context</code> (<code>x509</code> feature)</td><td>Peer identity</td><td>SHA-256 certificate fingerprint</td><td>OK: hashes are not broken by Shor’s algorithm. CNSA 2.0 asks for SHA-384+</td></tr>
 <tr><td>WebTransport <code>serverCertificateHashes</code></td><td>Browser cert pinning</td><td>SHA-256 (required by the WebTransport spec)</td><td>Fixed by the spec</td></tr>
-<tr><td><code>certs/generate_certs.sh</code></td><td>Test PKI (browser-facing)</td><td>P-384 CA (was RSA-2048), P-384 leaves, SHA-384 signatures</td><td>⚠️ CNSA 1.0: browsers can’t use ML-DSA certificates yet</td></tr>
+<tr><td><code>certs/generate_certs.sh</code></td><td>Test PKI</td><td>P-384 CA (was RSA-2048), P-384 leaves, SHA-384 signatures; committed with 10-year validity, regenerated for 14 days for WebTransport in CI</td><td>⚠️ CNSA 1.0: browsers can’t use ML-DSA certificates yet</td></tr>
 <tr><td><code>certs/pqc/</code> (<code>cargo run --example gen_pqc_certs</code>)</td><td>Test PKI for <code>Cnsa2</code></td><td>ML-DSA-87 CA, server and client, valid until 2036</td><td>✅ CNSA 2.0</td></tr>
 <tr><td><code>jetstream_iroh</code></td><td>Peer-to-peer transport</td><td>iroh’s own QUIC/TLS stack, Ed25519 node identities</td><td>❌ Not under JetStream’s control; follow upstream iroh</td></tr>
 <tr><td>TypeScript / React clients</td><td>Browser WebTransport</td><td>Whatever the browser negotiates (X25519MLKEM768 in current Chrome, Firefox, Safari)</td><td>⚠️ Browser dependent</td></tr>

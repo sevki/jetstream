@@ -1253,7 +1253,7 @@
             </div>
             <div class="column has-background-white p-0"
                  role="cell">
-                <pre class="has-background-white py-0 px-2">    /// 0-RTT is enabled, and `ignore_client_order` is set so the server&#39;s</pre>
+                <pre class="has-background-white py-0 px-2">    /// 0-RTT is enabled, and [`crate::tls::harden_server_config`] is applied</pre>
             </div>
         </div><div class="columns p-0 m-0" role="row">
             <div
@@ -1269,7 +1269,7 @@
             </div>
             <div class="column has-background-white p-0"
                  role="cell">
-                <pre class="has-background-white py-0 px-2">    /// cipher suite order wins (AES-256-GCM first in every profile),</pre>
+                <pre class="has-background-white py-0 px-2">    /// (server cipher order; AES-256-GCM enforced for `Cnsa2`), overriding</pre>
             </div>
         </div><div class="columns p-0 m-0" role="row">
             <div
@@ -1285,7 +1285,7 @@
             </div>
             <div class="column has-background-white p-0"
                  role="cell">
-                <pre class="has-background-white py-0 px-2">    /// overriding those fields of `tls_config`.</pre>
+                <pre class="has-background-white py-0 px-2">    /// those fields of `tls_config`.</pre>
             </div>
         </div><div class="columns p-0 m-0" role="row">
             <div
@@ -1493,7 +1493,7 @@
             </div>
             <div class="column has-background-success-light p-0"
                  role="cell">
-                <pre class="has-background-success-light py-0 px-2">        tls_config.ignore_client_order = true;</pre>
+                <pre class="has-background-success-light py-0 px-2">        crate::tls::harden_server_config(&amp;mut tls_config);</pre>
             </div>
         </div><div class="columns p-0 m-0" role="row">
             <div
@@ -1980,7 +1980,7 @@
         <footer class="footer">
             
                 <div class="content has-text-centered">
-                    <p class="heading">Date: 2026-12-05 00:04</p>
+                    <p class="heading">Date: 2026-12-05 00:17</p>
                 </div>
             
         </footer>

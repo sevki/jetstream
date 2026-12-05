@@ -38,9 +38,9 @@ checked with the same algorithms.</p>
 ) -&gt; <a class="struct" href="struct.Server.html" title="struct jetstream::quic::Server">Server</a></h4></section></summary><div class="docblock"><p>Create a new server from a rustls config you built yourself.</p>
 <p>Use this to pick a <a href="tls/enum.CryptoProfile.html" title="enum jetstream::quic::tls::CryptoProfile"><code>CryptoProfile</code></a> other than the default, e.g.
 <a href="tls/enum.CryptoProfile.html#variant.Cnsa2" title="variant jetstream::quic::tls::CryptoProfile::Cnsa2"><code>CryptoProfile::Cnsa2</code></a>. The ALPN protocols are set from <code>router</code>,
-0-RTT is enabled, and <code>ignore_client_order</code> is set so the server’s
-cipher suite order wins (AES-256-GCM first in every profile),
-overriding those fields of <code>tls_config</code>.</p>
+0-RTT is enabled, and <a href="tls/fn.harden_server_config.html" title="fn jetstream::quic::tls::harden_server_config"><code>crate::tls::harden_server_config</code></a> is applied
+(server cipher order; AES-256-GCM enforced for <code>Cnsa2</code>), overriding
+those fields of <code>tls_config</code>.</p>
 <h5 id="arguments-2"><a class="doc-anchor" href="#arguments-2">§</a>Arguments</h5>
 <ul>
 <li><code>tls_config</code> - TLS 1.3 server config, e.g. from <a href="tls/enum.CryptoProfile.html#method.server_config_builder" title="method jetstream::quic::tls::CryptoProfile::server_config_builder"><code>CryptoProfile::server_config_builder</code></a></li>

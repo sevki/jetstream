@@ -1,1 +1,1 @@
-window.SIDEBAR_ITEMS = {"enum":["CryptoProfile"],"fn":["is_post_quantum","kx_stats"],"struct":["KxStats"]};
+window.SIDEBAR_ITEMS = {"enum":["CryptoProfile"],"fn":["harden_server_config","is_post_quantum","kx_stats"],"struct":["KxStats"]};
