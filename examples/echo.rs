@@ -1,3 +1,4 @@
+use jetstream_quic::tls::CryptoProfile;
 use std::{net::SocketAddr, path::Path, sync::Arc};
 
 use echo_protocol::EchoChannel;
@@ -59,11 +60,11 @@ async fn server(
 
     let mut root_store = rustls::RootCertStore::empty();
     root_store.add(ca_cert).expect("Failed to add CA cert");
-    let client_verifier =
-        rustls::server::WebPkiClientVerifier::builder(Arc::new(root_store))
-            .allow_unauthenticated()
-            .build()
-            .expect("Failed to build client verifier");
+    let client_verifier = CryptoProfile::default()
+        .client_cert_verifier(Arc::new(root_store))
+        .allow_unauthenticated()
+        .build()
+        .expect("Failed to build client verifier");
 
     // Register the EchoService via the per-stream RPC router
     let echo_service = echo_protocol::EchoService { inner: EchoImpl {} };
@@ -128,11 +129,6 @@ async fn client(
 
 #[tokio::main]
 async fn main() {
-    // Install the ring crypto provider for rustls
-    rustls::crypto::ring::default_provider()
-        .install_default()
-        .ok();
-
     let addr: SocketAddr = "127.0.0.1:4433".parse().unwrap();
     tokio::select! {
       _ = server(addr) => {},

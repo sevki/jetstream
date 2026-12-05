@@ -4,6 +4,7 @@
 - [🌐 Iroh](iroh.md)
 - [🚀 QUIC](quic.md)
 - [🌍 HTTP](http.md)
+- [🔐 Post-Quantum Cryptography](pqc.md)
 - [TypeScript](typescript.md)
 - [React](react.md)
 - [Swift](swift.md)

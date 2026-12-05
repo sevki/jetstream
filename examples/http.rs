@@ -1,3 +1,4 @@
+use jetstream_quic::tls::CryptoProfile;
 use std::fs;
 use std::net::SocketAddr;
 use std::path::Path;
@@ -116,11 +117,11 @@ async fn run_http3_server(
     let server = if let Some(ca) = ca_cert {
         let mut root_store = rustls::RootCertStore::empty();
         root_store.add(ca).expect("Failed to add CA cert");
-        let client_verifier =
-            rustls::server::WebPkiClientVerifier::builder(Arc::new(root_store))
-                .allow_unauthenticated()
-                .build()
-                .expect("Failed to build client verifier");
+        let client_verifier = CryptoProfile::default()
+            .client_cert_verifier(Arc::new(root_store))
+            .allow_unauthenticated()
+            .build()
+            .expect("Failed to build client verifier");
 
         let h3_service = Arc::new(H3Service::new_with_cert_verifier(
             router,
@@ -156,11 +157,6 @@ async fn main() -> std::result::Result<(), Box<dyn std::error::Error>> {
     // Initialize tracing
     tracing_subscriber::fmt::init();
 
-    // Install the ring crypto provider for rustls
-    rustls::crypto::ring::default_provider()
-        .install_default()
-        .ok();
-
     // Check for --mtls flag
     let mtls_enabled = std::env::args().any(|arg| arg == "--mtls");
 
@@ -178,7 +174,8 @@ async fn main() -> std::result::Result<(), Box<dyn std::error::Error>> {
         .layer(AltSvcLayer::new(4433));
 
     // Setup TLS config for HTTP/2
-    let mut tls_config = rustls::ServerConfig::builder()
+    let mut tls_config = CryptoProfile::default()
+        .server_config_builder()
         .with_no_client_auth()
         .with_single_cert(server_certs.clone(), server_key.clone_key())?;
     tls_config.alpn_protocols = vec![b"h2".to_vec(), b"http/1.1".to_vec()];
