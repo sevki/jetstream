@@ -73,9 +73,9 @@ impl Server {
     ///
     /// Use this to pick a [`CryptoProfile`] other than the default, e.g.
     /// [`CryptoProfile::Cnsa2`]. The ALPN protocols are set from `router`,
-    /// 0-RTT is enabled, and `ignore_client_order` is set so the server's
-    /// cipher suite order wins (AES-256-GCM first in every profile),
-    /// overriding those fields of `tls_config`.
+    /// 0-RTT is enabled, and [`crate::tls::harden_server_config`] is applied
+    /// (server cipher order; AES-256-GCM enforced for `Cnsa2`), overriding
+    /// those fields of `tls_config`.
     ///
     /// # Arguments
     /// * `tls_config` - TLS 1.3 server config, e.g. from [`CryptoProfile::server_config_builder`]
@@ -88,7 +88,7 @@ impl Server {
     ) -> Self {
         tls_config.max_early_data_size = u32::MAX;
         tls_config.alpn_protocols = router.alpns();
-        tls_config.ignore_client_order = true;
+        crate::tls::harden_server_config(&mut tls_config);
 
         let server_config = quinn::ServerConfig::with_crypto(Arc::new(
             QuicServerConfig::try_from(tls_config)

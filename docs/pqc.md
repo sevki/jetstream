@@ -16,7 +16,7 @@ happens to be installed.
 |---|---|---|---|
 | `HybridPreferred` (default) | X25519MLKEM768, SecP256r1MLKEM768, ML-KEM-1024, then X25519, P-384 | AES-256-GCM, AES-128-GCM, ChaCha20-Poly1305 | everything aws-lc-rs verifies, ML-DSA included |
 | `PostQuantumOnly` | X25519MLKEM768, SecP256r1MLKEM768, ML-KEM-1024 | same | same |
-| `Cnsa2` | ML-KEM-1024 | AES-256-GCM-SHA384 (AES-128-GCM listed only for QUIC Initial packets) | ML-DSA-87; ECDSA P-384/SHA-384 while roots move over |
+| `Cnsa2` | ML-KEM-1024 | AES-256-GCM-SHA384, enforced on both sides (AES-128-GCM listed only for QUIC Initial packets) | ML-DSA-87; ECDSA P-384/SHA-384 while roots move over |
 
 `Server::new_with_addr`, `Server::new_with_mtls`, `Client::new` and
 `Client::new_with_mtls` use `HybridPreferred`, so two JetStream endpoints
@@ -50,11 +50,20 @@ let client = Client::new_with_tls_config(tls, "[::]:0".parse()?)?;
 
 QUIC protects its Initial packets with `TLS_AES_128_GCM_SHA256`, using keys
 derived from the public connection ID. rustls 0.23.48 refuses QUIC configs
-that don't offer that suite, so `Cnsa2` lists it after AES-256-GCM.
-`Server::new_with_tls_config` sets `ignore_client_order`, so the server picks
-AES-256-GCM whenever the peer offers it. A peer that offers *only*
-AES-128-GCM can still negotiate it with a `Cnsa2` server. If you build quinn
-configs yourself, set `ignore_client_order` as well.
+that don't offer that suite, so `Cnsa2` lists it after AES-256-GCM, and then
+enforces AES-256-GCM during the handshake. quinn doesn't expose the
+negotiated suite, so the check can't run after the handshake.
+
+- **Server:** `tls::harden_server_config` makes the server's order win and
+  refuses any ClientHello that doesn't offer `TLS_AES_256_GCM_SHA384`.
+  `Server::new_with_tls_config` calls it; call it yourself if you build quinn
+  configs directly.
+- **Client:** the verifier from `CryptoProfile::client_config_with_roots`
+  checks the transcript hash the server signs in CertificateVerify. Only
+  `TLS_AES_256_GCM_SHA384` uses SHA-384 (48 bytes), so any other length
+  aborts the handshake.
+
+Refusals log a `warn` on the `jetstream_quic::tls::cnsa2` target.
 
 `Cnsa2` applies the same rule to its own keys: loading anything but an
 ML-DSA-87 or ECDSA P-384 key (e.g. with `with_single_cert`) fails, so a

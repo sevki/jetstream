@@ -14,7 +14,7 @@
 //! |--------------------------------------|------------------------------------------------------|----------------------------------|------------------------------|
 //! | [`CryptoProfile::HybridPreferred`]   | X25519MLKEM768, SecP256r1MLKEM768, ML-KEM-1024, then X25519, P-384 | AES-256-GCM, AES-128-GCM, ChaCha20 | all aws-lc-rs algorithms     |
 //! | [`CryptoProfile::PostQuantumOnly`]   | X25519MLKEM768, SecP256r1MLKEM768, ML-KEM-1024       | AES-256-GCM, AES-128-GCM, ChaCha20 | all aws-lc-rs algorithms     |
-//! | [`CryptoProfile::Cnsa2`]             | ML-KEM-1024                                          | AES-256-GCM-SHA384 (AES-128-GCM only for QUIC Initial packets; see below) | ML-DSA-87, ECDSA P-384/SHA-384 |
+//! | [`CryptoProfile::Cnsa2`]             | ML-KEM-1024                                          | AES-256-GCM-SHA384, enforced (AES-128-GCM only for QUIC Initial packets; see below) | ML-DSA-87, ECDSA P-384/SHA-384 |
 //!
 //! [`CryptoProfile::HybridPreferred`] is the default and is what
 //! [`Server::new_with_addr`](crate::Server::new_with_addr),
@@ -63,12 +63,23 @@
 //! does not offer the suite, so [`CryptoProfile::Cnsa2`] lists it after
 //! AES-256-GCM.
 //!
-//! [`Server::new_with_tls_config`](crate::Server::new_with_tls_config) sets
-//! `ignore_client_order`, so the server's order wins and AES-256-GCM is
-//! chosen whenever the peer offers it, which every mainstream TLS stack
-//! does. A peer that offers *only* AES-128-GCM can still negotiate it with a
-//! `Cnsa2` server. If you build a quinn config yourself, set
-//! `ignore_client_order` too.
+//! # Enforcing AES-256-GCM
+//!
+//! quinn does not expose the negotiated cipher suite, so `Cnsa2` enforces
+//! AES-256-GCM during the handshake instead of after it; a connection that
+//! would use another suite never completes:
+//!
+//! - **Server:** [`harden_server_config`], which
+//!   [`Server::new_with_tls_config`](crate::Server::new_with_tls_config)
+//!   calls, makes the server's suite order win and refuses any ClientHello
+//!   that does not offer `TLS_AES_256_GCM_SHA384`.
+//! - **Client:** the verifier from
+//!   [`CryptoProfile::client_config_with_roots`] checks the length of the
+//!   transcript hash the server signs in CertificateVerify. Only
+//!   `TLS_AES_256_GCM_SHA384` hashes with SHA-384 (48 bytes), so any other
+//!   length aborts the handshake.
+//!
+//! Refusals log a `warn` event on the `jetstream_quic::tls::cnsa2` target.
 
 use std::sync::{
     atomic::{AtomicU64, Ordering},
@@ -76,18 +87,30 @@ use std::sync::{
 };
 
 use rustls::{
-    client::WantsClientCert,
+    client::{
+        danger::{
+            HandshakeSignatureValid, ServerCertVerified, ServerCertVerifier,
+        },
+        WantsClientCert, WebPkiServerVerifier,
+    },
     crypto::{
         aws_lc_rs::{self, cipher_suite, kx_group},
         ActiveKeyExchange, CompletedKeyExchange, CryptoProvider, KeyProvider,
         SharedSecret, SupportedKxGroup, WebPkiSupportedAlgorithms,
     },
-    pki_types::{PrivateKeyDer, SubjectPublicKeyInfoDer},
-    server::{ClientCertVerifierBuilder, WantsServerCert},
+    pki_types::{
+        CertificateDer, PrivateKeyDer, ServerName, SubjectPublicKeyInfoDer,
+        UnixTime,
+    },
+    server::{
+        ClientCertVerifierBuilder, ClientHello, ResolvesServerCert,
+        WantsServerCert,
+    },
     sign::{Signer, SigningKey},
     version::TLS13,
-    ClientConfig, ConfigBuilder, NamedGroup, ProtocolVersion, RootCertStore,
-    ServerConfig, SignatureScheme, SupportedCipherSuite, WantsVerifier,
+    CipherSuite, ClientConfig, ConfigBuilder, DigitallySignedStruct,
+    NamedGroup, ProtocolVersion, RootCertStore, ServerConfig, SignatureScheme,
+    SupportedCipherSuite, WantsVerifier,
 };
 
 /// Which algorithms a jetstream TLS 1.3 handshake may negotiate.
@@ -294,11 +317,32 @@ impl CryptoProfile {
     }
 
     /// A client config that trusts `roots` to authenticate the server.
+    ///
+    /// For [`CryptoProfile::Cnsa2`] the server verifier also aborts the
+    /// handshake unless `TLS_AES_256_GCM_SHA384` was negotiated (see
+    /// "Enforcing AES-256-GCM" in the module docs). A config built from
+    /// [`client_config_builder`](Self::client_config_builder) with your own
+    /// verifier does not get this check.
     pub fn client_config_with_roots(
         self,
         roots: impl Into<Arc<RootCertStore>>,
     ) -> ConfigBuilder<ClientConfig, WantsClientCert> {
-        self.client_config_builder().with_root_certificates(roots)
+        match self {
+            CryptoProfile::Cnsa2 => {
+                let inner = WebPkiServerVerifier::builder_with_provider(
+                    roots.into(),
+                    Arc::new(self.provider()),
+                )
+                .build()
+                .ok();
+                self.client_config_builder()
+                    .dangerous()
+                    .with_custom_certificate_verifier(Arc::new(
+                        Cnsa2ServerVerifier { inner },
+                    ))
+            }
+            _ => self.client_config_builder().with_root_certificates(roots),
+        }
     }
 
     /// A client-certificate verifier that checks signatures with this
@@ -314,6 +358,151 @@ impl CryptoProfile {
             roots,
             Arc::new(self.provider()),
         )
+    }
+}
+
+/// Final server-side settings for a QUIC server config.
+///
+/// Sets `ignore_client_order`, so the server's cipher suite order wins:
+/// AES-256-GCM comes first in every profile. For a
+/// [`CryptoProfile::Cnsa2`] config it also refuses any ClientHello that
+/// does not offer `TLS_AES_256_GCM_SHA384`, so AES-128-GCM, which the
+/// profile lists only for QUIC Initial packets, can never be negotiated.
+///
+/// [`Server::new_with_tls_config`](crate::Server::new_with_tls_config) calls
+/// this. Call it yourself if you build a quinn server config directly.
+pub fn harden_server_config(config: &mut ServerConfig) {
+    config.ignore_client_order = true;
+    let is_cnsa2 = std::ptr::addr_eq(
+        config.crypto_provider().key_provider as *const dyn KeyProvider,
+        &CNSA2_KEY_PROVIDER as *const Cnsa2KeyProvider,
+    );
+    if is_cnsa2 {
+        config.cert_resolver = Arc::new(Cnsa2CertResolver {
+            inner: config.cert_resolver.clone(),
+        });
+    }
+}
+
+/// Refuses ClientHellos that do not offer AES-256-GCM.
+///
+/// Returning no certificate makes rustls abort the handshake before a
+/// cipher suite is used.
+#[derive(Debug)]
+struct Cnsa2CertResolver {
+    inner: Arc<dyn ResolvesServerCert>,
+}
+
+impl ResolvesServerCert for Cnsa2CertResolver {
+    fn resolve(
+        &self,
+        client_hello: ClientHello<'_>,
+    ) -> Option<Arc<rustls::sign::CertifiedKey>> {
+        if !client_hello
+            .cipher_suites()
+            .contains(&CipherSuite::TLS13_AES_256_GCM_SHA384)
+        {
+            tracing::warn!(
+                target: "jetstream_quic::tls::cnsa2",
+                offered = ?client_hello.cipher_suites(),
+                "refusing CNSA 2.0 handshake: client does not offer \
+                 TLS_AES_256_GCM_SHA384"
+            );
+            return None;
+        }
+        self.inner.resolve(client_hello)
+    }
+
+    fn only_raw_public_keys(&self) -> bool {
+        self.inner.only_raw_public_keys()
+    }
+}
+
+/// The bytes before the transcript hash in a TLS 1.3 server
+/// CertificateVerify message: 64 spaces, then the context string and a NUL
+/// (RFC 8446 §4.4.3).
+const SERVER_VERIFY_PREFIX_LEN: usize =
+    64 + b"TLS 1.3, server CertificateVerify\x00".len();
+
+/// SHA-384's output length. `TLS_AES_256_GCM_SHA384` is the only TLS 1.3
+/// cipher suite that hashes the transcript with SHA-384.
+const SHA384_LEN: usize = 48;
+
+/// Verifies the server like `WebPkiServerVerifier`, and aborts the
+/// handshake unless the negotiated suite is `TLS_AES_256_GCM_SHA384`.
+///
+/// quinn does not expose the negotiated cipher suite, but the server's
+/// CertificateVerify signs the transcript hash, whose length is the suite's
+/// hash length. A resumed session skips CertificateVerify, but TLS 1.3 only
+/// resumes with a suite of the same hash, so it is still AES-256-GCM.
+#[derive(Debug)]
+struct Cnsa2ServerVerifier {
+    /// `None` if the root store was empty: every certificate is rejected.
+    inner: Option<Arc<WebPkiServerVerifier>>,
+}
+
+impl ServerCertVerifier for Cnsa2ServerVerifier {
+    fn verify_server_cert(
+        &self,
+        end_entity: &CertificateDer<'_>,
+        intermediates: &[CertificateDer<'_>],
+        server_name: &ServerName<'_>,
+        ocsp_response: &[u8],
+        now: UnixTime,
+    ) -> Result<ServerCertVerified, rustls::Error> {
+        match &self.inner {
+            Some(inner) => inner.verify_server_cert(
+                end_entity,
+                intermediates,
+                server_name,
+                ocsp_response,
+                now,
+            ),
+            None => Err(rustls::Error::InvalidCertificate(
+                rustls::CertificateError::UnknownIssuer,
+            )),
+        }
+    }
+
+    fn verify_tls12_signature(
+        &self,
+        _message: &[u8],
+        _cert: &CertificateDer<'_>,
+        _dss: &DigitallySignedStruct,
+    ) -> Result<HandshakeSignatureValid, rustls::Error> {
+        Err(rustls::Error::General("CNSA 2.0 requires TLS 1.3".into()))
+    }
+
+    fn verify_tls13_signature(
+        &self,
+        message: &[u8],
+        cert: &CertificateDer<'_>,
+        dss: &DigitallySignedStruct,
+    ) -> Result<HandshakeSignatureValid, rustls::Error> {
+        let hash_len = message.len().checked_sub(SERVER_VERIFY_PREFIX_LEN);
+        if hash_len != Some(SHA384_LEN) {
+            tracing::warn!(
+                target: "jetstream_quic::tls::cnsa2",
+                ?hash_len,
+                "aborting CNSA 2.0 handshake: server did not negotiate \
+                 TLS_AES_256_GCM_SHA384"
+            );
+            return Err(rustls::Error::General(
+                "CNSA 2.0 requires TLS_AES_256_GCM_SHA384; the server \
+                 negotiated another cipher suite"
+                    .into(),
+            ));
+        }
+        match &self.inner {
+            Some(inner) => inner.verify_tls13_signature(message, cert, dss),
+            None => Err(rustls::Error::InvalidCertificate(
+                rustls::CertificateError::UnknownIssuer,
+            )),
+        }
+    }
+
+    fn supported_verify_schemes(&self) -> Vec<SignatureScheme> {
+        CNSA2_SCHEMES.to_vec()
     }
 }
 
@@ -754,7 +943,7 @@ mod tests {
             .server_config_no_client_auth()
             .with_single_cert(vec![pki.leaf.clone()], pki.key.clone_key())
             .unwrap();
-        server_config.ignore_client_order = true;
+        harden_server_config(&mut server_config);
         // A client that prefers AES-128-GCM, as browsers do.
         let client_config =
             ClientConfig::builder_with_provider(Arc::new(CryptoProvider {
@@ -773,5 +962,109 @@ mod tests {
             client.negotiated_cipher_suite().unwrap().suite(),
             rustls::CipherSuite::TLS13_AES_256_GCM_SHA384
         );
+    }
+
+    /// A client with the Cnsa2 provider that offers only `suites`.
+    fn cnsa2_client_offering(
+        suites: Vec<SupportedCipherSuite>,
+        pki: &Pki,
+    ) -> ClientConfig {
+        ClientConfig::builder_with_provider(Arc::new(CryptoProvider {
+            cipher_suites: suites,
+            ..CryptoProfile::Cnsa2.provider()
+        }))
+        .with_protocol_versions(&[&TLS13])
+        .unwrap()
+        .with_root_certificates(pki.roots.clone())
+        .with_no_client_auth()
+    }
+
+    fn hardened_cnsa2_server(pki: &Pki) -> ServerConfig {
+        let mut config = CryptoProfile::Cnsa2
+            .server_config_no_client_auth()
+            .with_single_cert(vec![pki.leaf.clone()], pki.key.clone_key())
+            .unwrap();
+        harden_server_config(&mut config);
+        config
+    }
+
+    #[test]
+    fn hardened_cnsa2_server_refuses_client_without_aes_256() {
+        let pki = pki(&rcgen::PKCS_ML_DSA_87);
+        let client = cnsa2_client_offering(
+            vec![cipher_suite::TLS13_AES_128_GCM_SHA256],
+            &pki,
+        );
+        assert!(connect(hardened_cnsa2_server(&pki), client).is_err());
+    }
+
+    #[test]
+    fn hardened_cnsa2_server_accepts_cnsa2_client() {
+        let pki = pki(&rcgen::PKCS_ML_DSA_87);
+        let client = CryptoProfile::Cnsa2
+            .client_config_with_roots(pki.roots.clone())
+            .with_no_client_auth();
+        let client = connect(hardened_cnsa2_server(&pki), client).unwrap();
+        assert_eq!(
+            client.negotiated_cipher_suite().unwrap().suite(),
+            CipherSuite::TLS13_AES_256_GCM_SHA384
+        );
+    }
+
+    #[test]
+    fn harden_leaves_other_profiles_resolvers_alone() {
+        let pki = pki(&rcgen::PKCS_ECDSA_P384_SHA384);
+        let mut server = CryptoProfile::HybridPreferred
+            .server_config_no_client_auth()
+            .with_single_cert(vec![pki.leaf.clone()], pki.key.clone_key())
+            .unwrap();
+        harden_server_config(&mut server);
+        assert!(server.ignore_client_order);
+        // A client offering only AES-128-GCM still connects.
+        let client =
+            ClientConfig::builder_with_provider(Arc::new(CryptoProvider {
+                cipher_suites: vec![cipher_suite::TLS13_AES_128_GCM_SHA256],
+                ..CryptoProfile::HybridPreferred.provider()
+            }))
+            .with_protocol_versions(&[&TLS13])
+            .unwrap()
+            .with_root_certificates(pki.roots.clone())
+            .with_no_client_auth();
+        connect(server, client).unwrap();
+    }
+
+    #[test]
+    fn cnsa2_client_aborts_when_server_picks_aes_128() {
+        let pki = pki(&rcgen::PKCS_ML_DSA_87);
+        // A non-compliant server that only does AES-128-GCM.
+        let server =
+            ServerConfig::builder_with_provider(Arc::new(CryptoProvider {
+                cipher_suites: vec![cipher_suite::TLS13_AES_128_GCM_SHA256],
+                kx_groups: vec![kx_group::MLKEM1024],
+                ..aws_lc_rs::default_provider()
+            }))
+            .with_protocol_versions(&[&TLS13])
+            .unwrap()
+            .with_no_client_auth()
+            .with_single_cert(vec![pki.leaf.clone()], pki.key.clone_key())
+            .unwrap();
+        let client = CryptoProfile::Cnsa2
+            .client_config_with_roots(pki.roots.clone())
+            .with_no_client_auth();
+        let err = connect(server, client).expect_err("handshake must fail");
+        assert!(err.to_string().contains("TLS_AES_256_GCM_SHA384"), "{err}");
+    }
+
+    #[test]
+    fn cnsa2_client_with_empty_roots_rejects_everything() {
+        let pki = pki(&rcgen::PKCS_ML_DSA_87);
+        let client = CryptoProfile::Cnsa2
+            .client_config_with_roots(RootCertStore::empty())
+            .with_no_client_auth();
+        let server = CryptoProfile::Cnsa2
+            .server_config_no_client_auth()
+            .with_single_cert(vec![pki.leaf.clone()], pki.key.clone_key())
+            .unwrap();
+        assert!(connect(server, client).is_err());
     }
 }
