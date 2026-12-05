@@ -1,1 +1,1 @@
-window.SIDEBAR_ITEMS = {"enum":["CryptoProfile"],"fn":["harden_server_config","is_post_quantum","kx_stats"],"struct":["KxStats"]};
+window.SIDEBAR_ITEMS = {"constant":["SECP384R1MLKEM1024_GROUP"],"enum":["CryptoProfile"],"fn":["harden_server_config","is_post_quantum","kx_stats"],"static":["SECP384R1MLKEM1024"],"struct":["KxStats","SecP384r1MlKem1024"]};
