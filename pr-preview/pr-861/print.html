@@ -37,7 +37,7 @@
             const path_to_root = "";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "searchindex-dff4d11a.js";
+            window.path_to_searchindex_js = "searchindex-222c98eb.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="toc-207241bc.js"></script>
@@ -2163,9 +2163,17 @@ followed by the ML-KEM-1024 encapsulation key. The server share is the P-384
 point followed by the ciphertext. The shared secret is the ECDH secret
 followed by the ML-KEM secret.</p>
 <p><code>Cnsa2</code> offers pure ML-KEM-1024 first, then the hybrid for peers that
-require one. Interop was checked by hand against OpenSSL 3.5.9 in both
-directions, including the HelloRetryRequest path. CI can’t repeat that
-check because its OpenSSL is too old.</p>
+require one.</p>
+<h2 id="openssl-interop"><a class="header" href="#openssl-interop">OpenSSL interop</a></h2>
+<p><code>components/jetstream_quic/tests/openssl_interop.rs</code> runs jetstream against
+OpenSSL 3.5+ as both client and server. It covers SecP384r1MLKEM1024
+(directly and through a HelloRetryRequest), X25519MLKEM768, and full CNSA 2.0
+with ML-KEM-1024 and ML-DSA-87 certificates. The tests are ignored by
+default. CI’s <code>openssl-interop</code> job runs them with OpenSSL from the nixpkgs
+revision pinned in <code>flake.lock</code>. To run them locally:</p>
+<pre><code class="language-sh">JETSTREAM_OPENSSL=/path/to/openssl-3.5+ \
+    cargo test -p jetstream_quic --test openssl_interop -- --ignored
+</code></pre>
 <h2 id="detecting-classical-key-exchange"><a class="header" href="#detecting-classical-key-exchange">Detecting classical key exchange</a></h2>
 <p>quinn does not expose the negotiated key exchange group, so the profiles wrap
 each group and report it when the handshake completes (advisory action 6):</p>
@@ -2178,7 +2186,8 @@ Post-quantum exchanges log at <code>debug</code>.</li>
 </ul>
 <h2 id="not-done-yet"><a class="header" href="#not-done-yet">Not done yet</a></h2>
 <ul>
-<li><strong>Drop our SecP384r1MLKEM1024</strong> once rustls ships its own (see below).</li>
+<li><strong>Drop our SecP384r1MLKEM1024</strong> once rustls ships its own (see below);
+the OpenSSL interop tests will confirm the swap.</li>
 <li><strong>QUIC handshake alignment checks.</strong> rustls 0.23.47 added
 <code>read_hs_in_space</code>, which checks that handshake messages line up with QUIC
 packet number spaces. quinn-proto 0.11.19 still calls the deprecated
