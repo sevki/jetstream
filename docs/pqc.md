@@ -97,9 +97,21 @@ point followed by the ciphertext. The shared secret is the ECDH secret
 followed by the ML-KEM secret.
 
 `Cnsa2` offers pure ML-KEM-1024 first, then the hybrid for peers that
-require one. Interop was checked by hand against OpenSSL 3.5.9 in both
-directions, including the HelloRetryRequest path. CI can't repeat that
-check because its OpenSSL is too old.
+require one.
+
+## OpenSSL interop
+
+`components/jetstream_quic/tests/openssl_interop.rs` runs jetstream against
+OpenSSL 3.5+ as both client and server. It covers SecP384r1MLKEM1024
+(directly and through a HelloRetryRequest), X25519MLKEM768, and full CNSA 2.0
+with ML-KEM-1024 and ML-DSA-87 certificates. The tests are ignored by
+default. CI's `openssl-interop` job runs them with OpenSSL from the nixpkgs
+revision pinned in `flake.lock`. To run them locally:
+
+```sh
+JETSTREAM_OPENSSL=/path/to/openssl-3.5+ \
+    cargo test -p jetstream_quic --test openssl_interop -- --ignored
+```
 
 ## Detecting classical key exchange
 
@@ -114,7 +126,8 @@ each group and report it when the handshake completes (advisory action 6):
 
 ## Not done yet
 
-- **Drop our SecP384r1MLKEM1024** once rustls ships its own (see below).
+- **Drop our SecP384r1MLKEM1024** once rustls ships its own (see below);
+  the OpenSSL interop tests will confirm the swap.
 - **QUIC handshake alignment checks.** rustls 0.23.47 added
   `read_hs_in_space`, which checks that handshake messages line up with QUIC
   packet number spaces. quinn-proto 0.11.19 still calls the deprecated
