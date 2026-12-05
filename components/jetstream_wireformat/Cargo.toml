@@ -16,7 +16,13 @@ crate-type = ["rlib", "staticlib", "cdylib"]
 [features]
 default = ["async", "std" ]
 all = ["std", "async", "testing", "serde", "tokio" ]
-std = ["dep:bytes", "dep:url", "dep:hashbrown", "dep:libc", "dep:time", "dep:mio"]
+# `alloc` is the middle layer: `String`, `Vec`, `Data` and `Box` wire
+# formats, using the `alloc` crate, without `std`. `std` implies it, so
+# a std build keeps every impl it had; a bare-metal consumer enables
+# just `alloc` (with `default-features = false`) and gets the owned
+# message types without an OS.
+alloc = []
+std = ["alloc", "dep:bytes", "dep:url", "dep:hashbrown", "dep:libc", "dep:time", "dep:mio"]
 async = ["std", "dep:futures"]
 testing = ["serde"]
 serde = ["dep:serde"]

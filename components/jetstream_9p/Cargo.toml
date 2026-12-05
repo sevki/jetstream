@@ -10,12 +10,21 @@ documentation.workspace = true
 [lib]
 bench = false
 crate-type = ["cdylib", "rlib"]
+[features]
+default = ["std"]
+# `std` is the host/server half: the 9P2000.L message set, the async
+# `NineP200L` trait and the `jetstream_rpc` server. It implies `alloc`,
+# so the core is always there too.
+std = ["alloc", "dep:jetstream_rpc", "dep:jetstream_libc", "dep:trait-variant", "jetstream_wireformat/std"]
+# `alloc` is the bare-metal half: the 9P2000 core (`core.rs`) with
+# caller-owned buffers, no `std`, no `jetstream_rpc`, no `jetstream_libc`.
+alloc = ["jetstream_wireformat/alloc"]
 [dependencies]
 jetstream_macros = { version = "16.3.1", path = "../jetstream_macros" }
-jetstream_wireformat = { version = "16.3.1", path = "../jetstream_wireformat" }
-jetstream_rpc = { version = "16.3.1", path = "../jetstream_rpc" }
-jetstream_libc = { version = "16.3.1", path = "../jetstream_libc" }
-trait-variant = "0.1.2"
+jetstream_wireformat = { version = "16.3.1", path = "../jetstream_wireformat", default-features = false }
+jetstream_rpc = { version = "16.3.1", path = "../jetstream_rpc", optional = true }
+jetstream_libc = { version = "16.3.1", path = "../jetstream_libc", optional = true }
+trait-variant = { version = "0.1.2", optional = true }
 
 [target.'cfg(target_arch = "wasm32")'.dependencies]
 wasm-bindgen = "0.2"

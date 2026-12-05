@@ -12,19 +12,33 @@
 //! 9P wire format encoding and decoding.
 //!
 //! This crate follows [Hard Mode Rust]: it is split into a `#![no_std]`,
-//! allocation free core and a `std` shell.
+//! allocation free core, an `alloc` layer, and a `std` shell.
 //!
 //! * Without the `std` feature the crate is `#![no_std]` and never allocates.
 //!   The core defines [`WireFormat`], the [`io`] traits it is written against
 //!   (reading from `&[u8]`, writing to `&mut [u8]`), and implementations for
 //!   integers, floats, `bool`, `Option`, tuples and [`Wrapped`]. All
 //!   resources (buffers) are injected by the caller.
+//! * With the `alloc` feature (implied by `std`) the owned message types
+//!   are available without an OS: [`String`], [`Vec`], [`Data`] and
+//!   [`Box`]. They use the `alloc` crate, and their decoders read with
+//!   `read_exact` into caller-sized buffers, so no `std::io::Read`
+//!   conveniences (`take`, `read_to_end`, `read_to_string`) are assumed.
 //! * With `std` (default) `io` is `std::io`, and the types that need an
-//!   allocator or an OS (`String`, `Vec`, collections, [`Data`], [`P9String`],
-//!   `Url`, async/tokio support) are available too.
+//!   OS (`P9String`, collections, `Url`, async/tokio support) are
+//!   available too.
+//!
+//! The one I/O identity: everything in this crate (and in
+//! `jetstream_9p`'s no-std core) is written against
+//! [`io::{Read, Write}`](io). With `std` those are `std::io`; without
+//! them they are the minimal traits in [`io`] over `&[u8]` and
+//! `&mut [u8]`. A transport implements those two traits and nothing else.
 //!
 //! [Hard Mode Rust]: https://matklad.github.io/2022/10/06/hard-mode-rust.html
 #![cfg_attr(not(feature = "std"), no_std)]
+
+#[cfg(feature = "alloc")]
+extern crate alloc;
 
 use core::{marker::PhantomData, mem};
 
@@ -33,6 +47,11 @@ use zerocopy::LittleEndian;
 pub mod io;
 pub use io::{Read, Write};
 pub use jetstream_macros::JetStreamWireFormat;
+
+#[cfg(feature = "alloc")]
+mod alloc_impls;
+#[cfg(feature = "alloc")]
+pub use alloc_impls::*;
 
 #[cfg(feature = "std")]
 mod std_impls;
@@ -75,7 +94,6 @@ pub trait WireFormat: core::marker::Sized {
     /// Decodes `Self` from `reader`.
     fn decode<R: Read>(reader: &mut R) -> io::Result<Self>;
 }
-
 
 // This doesn't really _need_ to be a macro but unfortunately there is no trait bound to
 // express "can be casted to another type", which means we can't write `T as u8` in a trait
@@ -247,7 +265,6 @@ impl WireFormat for isize {
     }
 }
 
-
 impl<T> WireFormat for Option<T>
 where
     T: WireFormat,
@@ -319,7 +336,6 @@ impl WireFormat for bool {
     }
 }
 
-
 #[repr(transparent)]
 pub struct Wrapped<T, I>(pub T, PhantomData<I>);
 
@@ -369,7 +385,6 @@ where
     }
 }
 
-
 impl<T: WireFormat> WireFormat for PhantomData<T> {
     fn byte_size(&self) -> u32 {
         0
@@ -389,4 +404,3 @@ impl<T: WireFormat> WireFormat for PhantomData<T> {
         Ok(PhantomData)
     }
 }
-
