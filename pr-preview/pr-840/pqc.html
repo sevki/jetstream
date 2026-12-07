@@ -36,7 +36,7 @@
             const path_to_root = "";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "searchindex-fbb6e2d4.js";
+            window.path_to_searchindex_js = "searchindex-a02c8123.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="toc-207241bc.js"></script>
@@ -256,9 +256,9 @@ complete a <code>Cnsa2</code> handshake with it.</p>
 <tr><td><code>examples/http.rs</code> HTTP/2 over TCP</td><td>Browser fallback</td><td>TLS 1.3, <code>HybridPreferred</code></td><td>✅ PQ key exchange</td></tr>
 <tr><td><code>jetstream_rpc::context</code> (<code>x509</code> feature)</td><td>Peer identity</td><td>SHA-256 certificate fingerprint</td><td>OK: hashes are not broken by Shor’s algorithm. CNSA 2.0 asks for SHA-384+</td></tr>
 <tr><td>WebTransport <code>serverCertificateHashes</code></td><td>Browser cert pinning</td><td>SHA-256 (required by the WebTransport spec)</td><td>Fixed by the spec</td></tr>
-<tr><td><code>certs/generate_certs.sh</code></td><td>Test PKI</td><td>P-384 CA (was RSA-2048), P-384 leaves, SHA-384 signatures; committed with 10-year validity, regenerated for 14 days for WebTransport in CI</td><td>⚠️ CNSA 1.0: browsers can’t use ML-DSA certificates yet</td></tr>
+<tr><td><code>certs/generate_certs.sh</code></td><td>Test PKI</td><td>P-384 CA (was RSA-2048), P-384 leaves, SHA-384 signatures; committed with 10-year validity, regenerated for 14 days for WebTransport in CI</td><td>⚠️ CNSA 1.0: browsers can’t use ML-DSA certificates yet (<a href="https://github.com/sevki/jetstream/issues/864">#864</a>)</td></tr>
 <tr><td><code>certs/pqc/</code> (<code>cargo run --example gen_pqc_certs</code>)</td><td>Test PKI for <code>Cnsa2</code></td><td>ML-DSA-87 CA, server and client, valid until 2036</td><td>✅ CNSA 2.0</td></tr>
-<tr><td><code>jetstream_iroh</code></td><td>Peer-to-peer transport</td><td>iroh’s own QUIC/TLS stack, Ed25519 node identities</td><td>❌ Not under JetStream’s control; follow upstream iroh</td></tr>
+<tr><td><code>jetstream_iroh</code></td><td>Peer-to-peer transport</td><td>iroh’s own QUIC/TLS stack, Ed25519 node identities</td><td>❌ Not under JetStream’s control; follow upstream iroh (<a href="https://github.com/sevki/jetstream/issues/867">#867</a>)</td></tr>
 <tr><td>TypeScript / React clients</td><td>Browser WebTransport</td><td>Whatever the browser negotiates (X25519MLKEM768 in current Chrome, Firefox, Safari)</td><td>⚠️ Browser dependent</td></tr>
 </tbody>
 </table>
@@ -272,7 +272,8 @@ followed by the ML-KEM-1024 encapsulation key. The server share is the P-384
 point followed by the ciphertext. The shared secret is the ECDH secret
 followed by the ML-KEM secret.</p>
 <p><code>Cnsa2</code> offers pure ML-KEM-1024 first, then the hybrid for peers that
-require one.</p>
+require one. Replacing this with rustls’s own implementation is tracked in
+<a href="https://github.com/sevki/jetstream/issues/865">#865</a>.</p>
 <h2 id="openssl-interop"><a class="header" href="#openssl-interop">OpenSSL interop</a></h2>
 <p><code>components/jetstream_quic/tests/openssl_interop.rs</code> runs jetstream against
 OpenSSL 3.5+ as both client and server. It covers SecP384r1MLKEM1024
@@ -294,14 +295,25 @@ classical key exchanges since the process started.</li>
 Post-quantum exchanges log at <code>debug</code>.</li>
 </ul>
 <h2 id="not-done-yet"><a class="header" href="#not-done-yet">Not done yet</a></h2>
+<p>Tracked as GitHub issues:</p>
 <ul>
-<li><strong>Drop our SecP384r1MLKEM1024</strong> once rustls ships its own (see below);
-the OpenSSL interop tests will confirm the swap.</li>
-<li><strong>QUIC handshake alignment checks.</strong> rustls 0.23.47 added
-<code>read_hs_in_space</code>, which checks that handshake messages line up with QUIC
-packet number spaces. quinn-proto 0.11.19 still calls the deprecated
-<code>read_hs</code>, so that check only takes effect once quinn adopts it.</li>
-<li><strong>iroh.</strong> Track iroh’s move to PQC key exchange.</li>
+<li><strong>ML-DSA certificates for browsers</strong>
+(<a href="https://github.com/sevki/jetstream/issues/864">#864</a>). The
+browser-facing test PKI stays P-384 until browsers can verify ML-DSA
+certificates.</li>
+<li><strong>Drop our SecP384r1MLKEM1024</strong>
+(<a href="https://github.com/sevki/jetstream/issues/865">#865</a>) once rustls ships
+its own. The OpenSSL interop tests will confirm the swap.</li>
+<li><strong>QUIC handshake alignment checks</strong>
+(<a href="https://github.com/sevki/jetstream/issues/866">#866</a>). rustls 0.23.47
+added <code>read_hs_in_space</code>, which checks that handshake messages line up
+with QUIC packet number spaces. quinn-proto 0.11.19 still calls the
+deprecated <code>read_hs</code>, so that check only takes effect once quinn adopts it.</li>
+<li><strong>iroh</strong> (<a href="https://github.com/sevki/jetstream/issues/867">#867</a>). Track
+iroh’s move to PQC key exchange and node identities.</li>
+<li><strong><code>Cnsa2</code> as the default</strong>
+(<a href="https://github.com/sevki/jetstream/issues/868">#868</a>). Find a way to opt
+the convenience constructors into <code>Cnsa2</code> when every peer is JetStream.</li>
 </ul>
 
                     </main>
