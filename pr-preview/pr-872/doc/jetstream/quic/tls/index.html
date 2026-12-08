@@ -1,0 +1,68 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1.0"><meta name="generator" content="rustdoc"><meta name="description" content="TLS 1.3 crypto profiles with post-quantum key establishment."><title>jetstream::quic::tls - Rust</title><script>if(window.location.protocol!=="file:")document.head.insertAdjacentHTML("beforeend","SourceSerif4-Regular-6b053e98.ttf.woff2,FiraSans-Italic-81dc35de.woff2,FiraSans-Regular-0fe48ade.woff2,FiraSans-MediumItalic-ccf7e434.woff2,FiraSans-Medium-e1aa3f0a.woff2,SourceCodePro-Regular-8badfe75.ttf.woff2,SourceCodePro-Semibold-aa29a496.ttf.woff2".split(",").map(f=>`<link rel="preload" as="font" type="font/woff2"href="../../../static.files/${f}">`).join(""))</script><link rel="stylesheet" href="../../../static.files/normalize-9960930a.css"><link rel="stylesheet" href="../../../static.files/rustdoc-1e18a8e7.css"><meta name="rustdoc-vars" data-root-path="../../../" data-static-root-path="../../../static.files/" data-current-crate="jetstream" data-themes="" data-resource-suffix="" data-rustdoc-version="1.102.0-nightly (0d885462f 2026-12-07)" data-channel="nightly" data-search-js="search-085293d4.js" data-stringdex-js="stringdex-b5109af9.js" data-settings-js="settings-9b351432.js" ><script src="../../../static.files/storage-41dd4d93.js"></script><script defer src="../sidebar-items.js"></script><script defer src="../../../static.files/main-419f3a3f.js"></script><noscript><link rel="stylesheet" href="../../../static.files/noscript-101b5a15.css"></noscript><link rel="icon" href="https://raw.githubusercontent.com/sevki/jetstream/main/logo/JetStream.png"></head><body class="rustdoc mod"><a class="skip-main-content" href="#main-content">Skip to main content</a><!--[if lte IE 11]><div class="warning">This old browser is unsupported and will most likely display funky things.</div><![endif]--><rustdoc-topbar><h2><a href="#">Module tls</a></h2></rustdoc-topbar><nav class="sidebar"><div class="sidebar-crate"><a class="logo-container" href="../../../jetstream/index.html"><img src="https://raw.githubusercontent.com/sevki/jetstream/main/logo/JetStream.png" alt="logo"></a><h2><a href="../../../jetstream/index.html">jetstream</a><span class="version">16.4.0</span></h2></div><div class="sidebar-elems"><section id="rustdoc-toc"><h2 class="location"><a href="#">Module tls</a></h2><h3><a href="#">Sections</a></h3><ul class="block top-toc"><li><a href="#certificates" title="Certificates">Certificates</a></li><li><a href="#quic-initial-packets" title="QUIC Initial packets">QUIC Initial packets</a></li><li><a href="#enforcing-aes-256-gcm" title="Enforcing AES-256-GCM">Enforcing AES-256-GCM</a></li></ul><h3><a href="#structs">Module Items</a></h3><ul class="block"><li><a href="#structs" title="Structs">Structs</a></li><li><a href="#enums" title="Enums">Enums</a></li><li><a href="#constants" title="Constants">Constants</a></li><li><a href="#statics" title="Statics">Statics</a></li><li><a href="#functions" title="Functions">Functions</a></li></ul></section><div id="rustdoc-modnav"><h2><a href="../index.html">In jetstream::<wbr>quic</a></h2></div></div></nav><div class="sidebar-resizer" title="Drag to resize sidebar"></div><main><div class="width-limiter"><section id="main-content" class="content" tabindex="-1"><div class="main-heading"><div class="rustdoc-breadcrumbs"><a href="../../index.html">jetstream</a>::<wbr><a href="../index.html">quic</a></div><h1>Module <span>tls</span>&nbsp;<button id="copy-path" title="Copy item path to clipboard">Copy item path</button></h1><rustdoc-toolbar></rustdoc-toolbar><span class="sub-heading"><a class="src" href="../../../src/jetstream_quic/lib.rs.html#15">Source</a> </span></div><details class="toggle top-doc" open><summary class="hideme"><span>Expand description</span></summary><div class="docblock"><p>TLS 1.3 crypto profiles with post-quantum key establishment.</p>
+<p>Every jetstream QUIC endpoint negotiates TLS 1.3 (QUIC requires it). This
+module chooses <em>which</em> algorithms that handshake may use, instead of
+leaving the choice to whatever process-wide [<code>CryptoProvider</code>] happens to
+be installed.</p>
+<p>The profiles follow the NSA advisory <em>Immediate Actions to Push Toward
+Post-Quantum</em> (PP-26-4956): turn on PQC key establishment where it is
+available, remove weak elliptic curves from the preferences, and offer a
+strict CNSA 2.0 profile for deployments that must comply with it.</p>
+<div class="table"><table><thead><tr><th>Profile</th><th>Key exchange</th><th>Cipher suites</th><th>Peer signatures</th></tr></thead><tbody>
+<tr><td><a href="enum.CryptoProfile.html#variant.HybridPreferred" title="variant jetstream::quic::tls::CryptoProfile::HybridPreferred"><code>CryptoProfile::HybridPreferred</code></a></td><td>X25519MLKEM768, SecP256r1MLKEM768, SecP384r1MLKEM1024, ML-KEM-1024, then X25519, P-384</td><td>AES-256-GCM, AES-128-GCM, ChaCha20</td><td>all aws-lc-rs algorithms</td></tr>
+<tr><td><a href="enum.CryptoProfile.html#variant.PostQuantumOnly" title="variant jetstream::quic::tls::CryptoProfile::PostQuantumOnly"><code>CryptoProfile::PostQuantumOnly</code></a></td><td>X25519MLKEM768, SecP256r1MLKEM768, SecP384r1MLKEM1024, ML-KEM-1024</td><td>AES-256-GCM, AES-128-GCM, ChaCha20</td><td>all aws-lc-rs algorithms</td></tr>
+<tr><td><a href="enum.CryptoProfile.html#variant.Cnsa2" title="variant jetstream::quic::tls::CryptoProfile::Cnsa2"><code>CryptoProfile::Cnsa2</code></a></td><td>ML-KEM-1024, SecP384r1MLKEM1024</td><td>AES-256-GCM-SHA384, enforced (AES-128-GCM only for QUIC Initial packets; see below)</td><td>ML-DSA-87, ECDSA P-384/SHA-384</td></tr>
+</tbody></table>
+</div>
+<p><a href="enum.CryptoProfile.html#variant.HybridPreferred" title="variant jetstream::quic::tls::CryptoProfile::HybridPreferred"><code>CryptoProfile::HybridPreferred</code></a> is the default and is what
+<a href="../struct.Server.html#method.new_with_addr" title="associated function jetstream::quic::Server::new_with_addr"><code>Server::new_with_addr</code></a>,
+<a href="../struct.Server.html#method.new_with_mtls" title="associated function jetstream::quic::Server::new_with_mtls"><code>Server::new_with_mtls</code></a>,
+<a href="../struct.Client.html#method.new" title="associated function jetstream::quic::Client::new"><code>Client::new</code></a> and
+<a href="../struct.Client.html#method.new_with_mtls" title="associated function jetstream::quic::Client::new_with_mtls"><code>Client::new_with_mtls</code></a> use. To pick
+another profile, build the rustls config with
+<a href="enum.CryptoProfile.html#method.server_config_builder" title="method jetstream::quic::tls::CryptoProfile::server_config_builder"><code>CryptoProfile::server_config_builder</code></a> or
+<a href="enum.CryptoProfile.html#method.client_config_builder" title="method jetstream::quic::tls::CryptoProfile::client_config_builder"><code>CryptoProfile::client_config_builder</code></a> and pass it to
+<a href="../struct.Server.html#method.new_with_tls_config" title="associated function jetstream::quic::Server::new_with_tls_config"><code>Server::new_with_tls_config</code></a> or
+<a href="../struct.Client.html#method.new_with_tls_config" title="associated function jetstream::quic::Client::new_with_tls_config"><code>Client::new_with_tls_config</code></a>.</p>
+
+<div class="example-wrap"><pre class="rust rust-example-rendered"><code><span class="kw">let </span>profile = CryptoProfile::Cnsa2;
+<span class="kw">let </span>verifier = profile.client_cert_verifier(roots()).build().unwrap();
+<span class="kw">let </span>tls = profile
+    .server_config_builder()
+    .with_client_cert_verifier(verifier)
+    .with_single_cert(certs(), key())
+    .unwrap();
+<span class="kw">let </span>server = Server::new_with_tls_config(
+    tls,
+    <span class="string">"[::]:4433"</span>.parse().unwrap(),
+    QuicRouter::new(),
+);</code></pre></div><h2 id="certificates"><a class="doc-anchor" href="#certificates">§</a>Certificates</h2>
+<p>Key exchange is only half of the move to PQC. The certificate chain
+decides which signature algorithm authenticates the handshake.
+<a href="enum.CryptoProfile.html#variant.Cnsa2" title="variant jetstream::quic::tls::CryptoProfile::Cnsa2"><code>CryptoProfile::Cnsa2</code></a> only accepts ML-DSA-87 and, while PQC roots are
+being stood up, ECDSA P-384 with SHA-384 (CNSA 1.0). ML-DSA keys load
+through the same <code>PrivateKeyDer</code> path as ECDSA keys.</p>
+<h2 id="quic-initial-packets"><a class="doc-anchor" href="#quic-initial-packets">§</a>QUIC Initial packets</h2>
+<p>QUIC protects Initial packets with <code>TLS_AES_128_GCM_SHA256</code> keys derived
+from the public connection ID (RFC 9001 §5.2). Those keys are not secret
+and are not negotiated. rustls 0.23.48 and later refuse a QUIC config that
+does not offer the suite, so <a href="enum.CryptoProfile.html#variant.Cnsa2" title="variant jetstream::quic::tls::CryptoProfile::Cnsa2"><code>CryptoProfile::Cnsa2</code></a> lists it after
+AES-256-GCM.</p>
+<h2 id="enforcing-aes-256-gcm"><a class="doc-anchor" href="#enforcing-aes-256-gcm">§</a>Enforcing AES-256-GCM</h2>
+<p>quinn does not expose the negotiated cipher suite, so <code>Cnsa2</code> enforces
+AES-256-GCM during the handshake instead of after it; a connection that
+would use another suite never completes:</p>
+<ul>
+<li><strong>Server:</strong> <a href="fn.harden_server_config.html" title="fn jetstream::quic::tls::harden_server_config"><code>harden_server_config</code></a>, which
+<a href="../struct.Server.html#method.new_with_tls_config" title="associated function jetstream::quic::Server::new_with_tls_config"><code>Server::new_with_tls_config</code></a>
+calls, makes the server’s suite order win and refuses any ClientHello
+that does not offer <code>TLS_AES_256_GCM_SHA384</code>.</li>
+<li><strong>Client:</strong> the verifier from
+<a href="enum.CryptoProfile.html#method.client_config_with_roots" title="method jetstream::quic::tls::CryptoProfile::client_config_with_roots"><code>CryptoProfile::client_config_with_roots</code></a> checks the length of the
+transcript hash the server signs in CertificateVerify. Only
+<code>TLS_AES_256_GCM_SHA384</code> hashes with SHA-384 (48 bytes), so any other
+length aborts the handshake.</li>
+</ul>
+<p>Refusals log a <code>warn</code> event on the <code>jetstream_quic::tls::cnsa2</code> target.</p>
+</div></details><h2 id="structs" class="section-header">Structs<a href="#structs" class="anchor">§</a></h2><dl class="item-table"><dt><a class="struct" href="struct.KxStats.html" title="struct jetstream::quic::tls::KxStats">KxStats</a></dt><dd>How many TLS key exchanges completed in this process, by kind.</dd><dt><a class="struct" href="struct.SecP384r1MlKem1024.html" title="struct jetstream::quic::tls::SecP384r1MlKem1024">SecP384r1<wbr>MlKem1024</a></dt><dd>The SecP384r1MLKEM1024 key exchange group.</dd></dl><h2 id="enums" class="section-header">Enums<a href="#enums" class="anchor">§</a></h2><dl class="item-table"><dt><a class="enum" href="enum.CryptoProfile.html" title="enum jetstream::quic::tls::CryptoProfile">Crypto<wbr>Profile</a></dt><dd>Which algorithms a jetstream TLS 1.3 handshake may negotiate.</dd></dl><h2 id="constants" class="section-header">Constants<a href="#constants" class="anchor">§</a></h2><dl class="item-table"><dt><a class="constant" href="constant.SECP384R1MLKEM1024_GROUP.html" title="constant jetstream::quic::tls::SECP384R1MLKEM1024_GROUP">SECP384<wbr>R1MLKE<wbr>M1024_<wbr>GROUP</a></dt><dd>The [<code>NamedGroup</code>] for SecP384r1MLKEM1024. rustls has no named variant
+for it, so it is <code>NamedGroup::Unknown(0x11ed)</code>.</dd></dl><h2 id="statics" class="section-header">Statics<a href="#statics" class="anchor">§</a></h2><dl class="item-table"><dt><a class="static" href="static.SECP384R1MLKEM1024.html" title="static jetstream::quic::tls::SECP384R1MLKEM1024">SECP384<wbr>R1MLKE<wbr>M1024</a></dt><dd>The SecP384r1MLKEM1024 key exchange group, ready for a
+<a href="rustls::crypto::CryptoProvider"><code>CryptoProvider</code></a>’s <code>kx_groups</code>.</dd></dl><h2 id="functions" class="section-header">Functions<a href="#functions" class="anchor">§</a></h2><dl class="item-table"><dt><a class="fn" href="fn.harden_server_config.html" title="fn jetstream::quic::tls::harden_server_config">harden_<wbr>server_<wbr>config</a></dt><dd>Final server-side settings for a QUIC server config.</dd><dt><a class="fn" href="fn.is_post_quantum.html" title="fn jetstream::quic::tls::is_post_quantum">is_<wbr>post_<wbr>quantum</a></dt><dd>Whether <code>group</code> uses ML-KEM, alone or in a PQ/T hybrid.</dd><dt><a class="fn" href="fn.kx_stats.html" title="fn jetstream::quic::tls::kx_stats">kx_<wbr>stats</a></dt><dd>Key exchange counts since the process started. See <a href="struct.KxStats.html" title="struct jetstream::quic::tls::KxStats"><code>KxStats</code></a>.</dd></dl></section></div></main></body></html>
